@@ -12,6 +12,8 @@
 # Environment:
 #   PROFILE    name of the loaded profile to check (default: nfd-worker)
 #   NAMESPACE  namespace of the nfd-worker pod (default: node-feature-discovery)
+#   CONTAINER  regular expression for the worker container name (default:
+#              '^(nfd-)?worker$': nfd-worker with Kustomize, worker with Helm)
 #   CHECKS     checks to run, space separated (default: "a b c d")
 #
 # Checks:
@@ -34,6 +36,7 @@ set -uo pipefail
 profile_file=${1:-"$(dirname "$0")/nfd-worker"}
 profile=${PROFILE:-nfd-worker}
 namespace=${NAMESPACE:-node-feature-discovery}
+container=${CONTAINER:-'^(nfd-)?worker$'}
 checks=${CHECKS:-a b c d}
 probe_path=/host-sys/kernel/security/lsm
 
@@ -49,7 +52,7 @@ pass() {
 # Prints the container ID of the running nfd-worker container on this node.
 worker_container() {
     local ids
-    ids=$(crictl ps --state Running --name '^nfd-worker$' \
+    ids=$(crictl ps --state Running --name "$container" \
         --label "io.kubernetes.pod.namespace=$namespace" -q) || return 1
     [[ $(wc -w <<<"$ids") -eq 1 ]] || return 1
     echo "$ids"
@@ -83,7 +86,7 @@ check_b() {
 
 check_c() {
     local cid pid label
-    cid=$(worker_container) || fail c "expected exactly one running nfd-worker container in namespace $namespace"
+    cid=$(worker_container) || fail c "expected exactly one running container matching $container in namespace $namespace"
     pid=$(crictl inspect --output go-template --template '{{.info.pid}}' "$cid") || fail c "crictl inspect $cid failed"
     label=$(tr -d '\0\n' <"/proc/$pid/attr/current") || fail c "cannot read /proc/$pid/attr/current"
     [[ "$label" == "$profile (enforce)" ]] || fail c "nfd-worker pid $pid runs as '$label', want '$profile (enforce)'"
@@ -92,7 +95,7 @@ check_c() {
 
 check_d() {
     local cid since out records
-    cid=$(worker_container) || fail d "expected exactly one running nfd-worker container in namespace $namespace"
+    cid=$(worker_container) || fail d "expected exactly one running container matching $container in namespace $namespace"
     since=$(date +%s)
     out=$(timeout 60 crictl exec "$cid" nfd-worker -oneshot -no-publish -config="$probe_path" 2>&1)
     sleep 2
