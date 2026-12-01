@@ -66,7 +66,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err = instance.Run(); err != nil {
+	if err = utils.RunWithSignals(instance.Run, instance.Stop); err != nil {
 		klog.ErrorS(err, "error while running")
 		os.Exit(1)
 	}

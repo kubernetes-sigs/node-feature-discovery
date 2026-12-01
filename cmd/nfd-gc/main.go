@@ -25,6 +25,7 @@ import (
 	"k8s.io/klog/v2"
 
 	nfdgarbagecollector "sigs.k8s.io/node-feature-discovery/pkg/nfd-gc"
+	"sigs.k8s.io/node-feature-discovery/pkg/utils"
 	"sigs.k8s.io/node-feature-discovery/pkg/version"
 )
 
@@ -57,7 +58,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err = gc.Run(); err != nil {
+	if err = utils.RunWithSignals(gc.Run, gc.Stop); err != nil {
 		klog.ErrorS(err, "error while running")
 		os.Exit(1)
 	}
