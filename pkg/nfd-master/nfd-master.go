@@ -1473,6 +1473,7 @@ func (m *nfdMaster) startNfdApiController() error {
 		DisableNodeFeatureGroup:      !nfdfeatures.NFDFeatureGate.Enabled(nfdfeatures.NodeFeatureGroupAPI),
 		ListSize:                     m.config.InformerPageSize,
 		OnNodeFeatureDelete:          m.markPendingDelete,
+		StopCh:                       m.stop,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to initialize CRD controller: %w", err)

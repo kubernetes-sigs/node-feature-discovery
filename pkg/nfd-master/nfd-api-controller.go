@@ -71,6 +71,24 @@ type nfdApiControllerOptions struct {
 	// OnNodeFeatureDelete is called when a NodeFeature is deleted, before
 	// queuing the node for update. This allows tracking pending deletes.
 	OnNodeFeatureDelete func(nodeName string)
+	// StopCh aborts the initial informer cache syncs when it closes, so a
+	// signal during startup does not leave the process waiting for an API
+	// server it cannot reach. A nil StopCh waits until the caches sync.
+	StopCh <-chan struct{}
+}
+
+// closedOnEither returns a channel that closes once a or b closes. A nil
+// channel never closes, so closedOnEither(a, nil) closes with a.
+func closedOnEither(a, b <-chan struct{}) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		select {
+		case <-a:
+		case <-b:
+		}
+		close(done)
+	}()
+	return done
 }
 
 func init() {
@@ -146,7 +164,7 @@ func newNfdController(config *restclient.Config, nfdApiControllerOptions nfdApiC
 	// Start informers
 	informerFactory.Start(c.stopChan)
 	now := time.Now()
-	ret := informerFactory.WaitForCacheSync(c.stopChan)
+	ret := informerFactory.WaitForCacheSync(closedOnEither(c.stopChan, nfdApiControllerOptions.StopCh))
 	for res, ok := range ret {
 		if !ok {
 			// Stop the informers started above so their goroutines
@@ -173,7 +191,7 @@ func (c *nfdController) configureNamespaceLister(opts nfdApiControllerOptions) e
 		klog.ErrorS(err, "failed to convert label selector to map", "selector", opts.NodeFeatureNamespaceSelector)
 		return err
 	}
-	c.namespaceLister, err = newNamespaceLister(opts.K8sClient, labelMap)
+	c.namespaceLister, err = newNamespaceLister(opts.K8sClient, labelMap, opts.StopCh)
 	if err != nil {
 		klog.ErrorS(err, "coudn't create namespace lister")
 		return err

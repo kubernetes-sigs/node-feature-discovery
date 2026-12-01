@@ -34,7 +34,9 @@ type NamespaceLister struct {
 	stopChan        chan struct{}
 }
 
-func newNamespaceLister(k8sClient k8sclient.Interface, labelsSelector labels.Selector) (*NamespaceLister, error) {
+// newNamespaceLister starts a namespace informer and waits for its cache to
+// sync. Closing stop aborts that wait; a nil stop waits until the cache syncs.
+func newNamespaceLister(k8sClient k8sclient.Interface, labelsSelector labels.Selector, stop <-chan struct{}) (*NamespaceLister, error) {
 	factory := informers.NewSharedInformerFactory(k8sClient, time.Hour)
 	namespaceLister := factory.Core().V1().Namespaces().Lister()
 
@@ -42,9 +44,10 @@ func newNamespaceLister(k8sClient k8sclient.Interface, labelsSelector labels.Sel
 	factory.Start(stopChan) // runs in background
 
 	start := time.Now()
-	ret := factory.WaitForCacheSync(stopChan)
+	ret := factory.WaitForCacheSync(closedOnEither(stopChan, stop))
 	for res, ok := range ret {
 		if !ok {
+			close(stopChan) // stop the informer started above
 			return &NamespaceLister{}, fmt.Errorf("namespace informer cache failed to sync (%s)", res)
 		}
 	}
