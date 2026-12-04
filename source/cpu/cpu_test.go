@@ -18,11 +18,16 @@ package cpu
 
 import (
 	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
 	"runtime"
 	"testing"
 
 	"github.com/klauspost/cpuid/v2"
 	"github.com/stretchr/testify/assert"
+
+	"sigs.k8s.io/node-feature-discovery/pkg/utils/hostpath"
 )
 
 func TestCpuSource(t *testing.T) {
@@ -34,6 +39,77 @@ func TestCpuSource(t *testing.T) {
 
 	assert.Nil(t, err, err)
 	assert.Empty(t, l)
+}
+
+func TestDiscoverTopology(t *testing.T) {
+	complete := map[string]string{"hardware_multithreading": "true", "socket_count": "2"}
+	cases := []struct {
+		name        string
+		extra       map[string]string
+		onlyOffline bool
+		want        map[string]string
+	}{
+		{name: "all CPUs present", want: complete},
+		{
+			name:  "offline CPU without topology",
+			extra: map[string]string{"cpu3/online": "0\n"},
+			want:  complete,
+		},
+		{
+			name: "offline CPU without package ID",
+			extra: map[string]string{
+				"cpu3/online":                        "0\n",
+				"cpu3/topology/thread_siblings_list": "3\n",
+			},
+			want: complete,
+		},
+		{
+			name:  "online CPU without topology",
+			extra: map[string]string{"cpu3/online": "1\n"},
+		},
+		{
+			name:  "CPU without package ID or online status",
+			extra: map[string]string{"cpu3/topology/thread_siblings_list": "3\n"},
+		},
+		{
+			name:        "no readable CPU topology",
+			extra:       map[string]string{"cpu3/online": "0\n"},
+			onlyOffline: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			originalSysfsDir := hostpath.SysfsDir
+			hostpath.SysfsDir = hostpath.HostDir(t.TempDir())
+			t.Cleanup(func() { hostpath.SysfsDir = originalSysfsDir })
+
+			files := make(map[string]string)
+			if !tc.onlyOffline {
+				files = map[string]string{
+					"cpu0/topology/thread_siblings_list": "0-1\n",
+					"cpu0/topology/physical_package_id":  "0\n",
+					"cpu1/topology/thread_siblings_list": "0-1\n",
+					"cpu1/topology/physical_package_id":  "0\n",
+					"cpu2/topology/thread_siblings_list": "2\n",
+					"cpu2/topology/physical_package_id":  "1\n",
+				}
+			}
+			maps.Copy(files, tc.extra)
+			for name, contents := range files {
+				path := hostpath.SysfsDir.Path("bus/cpu/devices", name)
+				if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(contents), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			if got := discoverTopology(); !maps.Equal(got, tc.want) {
+				t.Errorf("discoverTopology() = %v, want %v", got, tc.want)
+			}
+		})
+	}
 }
 
 func TestGetCpuidFlags_X86_64Levels(t *testing.T) {

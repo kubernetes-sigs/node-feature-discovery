@@ -19,6 +19,7 @@ package cpu
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"strconv"
@@ -392,7 +393,8 @@ func getHypervisorFromCPUID() (string, error) {
 func discoverTopology() map[string]string {
 	features := make(map[string]string)
 
-	files, err := os.ReadDir(hostpath.SysfsDir.Path("bus/cpu/devices"))
+	devicesDir := hostpath.SysfsDir.Path("bus/cpu/devices")
+	files, err := os.ReadDir(devicesDir)
 	if err != nil {
 		klog.ErrorS(err, "failed to read devices folder")
 		return features
@@ -402,11 +404,19 @@ func discoverTopology() map[string]string {
 	uniquePhysicalIDs := sets.NewString()
 
 	for _, file := range files {
-		// Try to read siblings from topology
-		siblings, err := os.ReadFile(hostpath.SysfsDir.Path("bus/cpu/devices", file.Name(), "topology/thread_siblings_list"))
+		cpuDir := filepath.Join(devicesDir, file.Name())
+		var physicalID []byte
+		siblings, err := os.ReadFile(filepath.Join(cpuDir, "topology/thread_siblings_list"))
+		if err == nil {
+			physicalID, err = os.ReadFile(filepath.Join(cpuDir, "topology/physical_package_id"))
+		}
 		if err != nil {
-			klog.ErrorS(err, "error while reading thread_sigblings_list file")
-			return map[string]string{}
+			// An offline CPU can still have a device entry without its topology files.
+			if os.IsNotExist(err) && isOfflineCPU(cpuDir) {
+				continue
+			}
+			klog.ErrorS(err, "failed to read CPU topology")
+			return features
 		}
 		for _, char := range siblings {
 			// If list separator found, we determine that there are multiple siblings
@@ -416,20 +426,22 @@ func discoverTopology() map[string]string {
 			}
 		}
 
-		// Try to read physical_package_id from topology
-		physicalID, err := os.ReadFile(hostpath.SysfsDir.Path("bus/cpu/devices", file.Name(), "topology/physical_package_id"))
-		if err != nil {
-			klog.ErrorS(err, "error while reading physical_package_id file")
-			return map[string]string{}
-		}
 		id := strings.TrimSpace(string(physicalID))
 		uniquePhysicalIDs.Insert(id)
 	}
 
+	if uniquePhysicalIDs.Len() == 0 {
+		return features
+	}
 	features["hardware_multithreading"] = strconv.FormatBool(ht)
 	features["socket_count"] = strconv.FormatInt(int64(uniquePhysicalIDs.Len()), 10)
 
 	return features
+}
+
+func isOfflineCPU(cpuDir string) bool {
+	online, err := os.ReadFile(filepath.Join(cpuDir, "online"))
+	return err == nil && strings.TrimSpace(string(online)) == "0"
 }
 
 func (s *cpuSource) initCpuidFilter() {
