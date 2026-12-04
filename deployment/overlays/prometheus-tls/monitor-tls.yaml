@@ -1,0 +1,12 @@
+- op: replace
+  path: /spec/podMetricsEndpoints/0/scheme
+  value: https
+
+- op: add
+  path: /spec/podMetricsEndpoints/0/tlsConfig
+  value:
+    serverName: nfd-metrics.node-feature-discovery.svc
+    ca:
+      secret:
+        name: nfd-metrics-tls
+        key: ca.crt
