@@ -29,6 +29,7 @@ import (
 
 	topology "sigs.k8s.io/node-feature-discovery/pkg/nfd-topology-updater"
 	"sigs.k8s.io/node-feature-discovery/pkg/resourcemonitor"
+	"sigs.k8s.io/node-feature-discovery/pkg/utils"
 	"sigs.k8s.io/node-feature-discovery/pkg/utils/hostpath"
 	"sigs.k8s.io/node-feature-discovery/pkg/version"
 )
@@ -58,7 +59,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err = instance.Run(); err != nil {
+	if err = utils.RunWithSignals(instance.Run, instance.Stop); err != nil {
 		klog.ErrorS(err, "error while running")
 		os.Exit(1)
 	}

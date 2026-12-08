@@ -148,6 +148,7 @@ type nfdMaster struct {
 	nodeName       string
 	configFilePath string
 	stop           chan struct{}
+	stopOnce       sync.Once
 	kubeconfig     *restclient.Config
 	k8sClient      k8sclient.Interface
 	nfdClient      nfdclientset.Interface
@@ -414,12 +415,18 @@ func (m *nfdMaster) nfdAPIUpdateHandler() {
 	}
 }
 
-// Stop NfdMaster
+// Stop NfdMaster. Safe to call more than once and before Run() has set up the
+// nfd API controller: losing the leader lease calls Stop(), the -prune path
+// returns before the controller exists, and a signal can arrive in either case.
 func (m *nfdMaster) Stop() {
-	m.nfdController.stop()
-	m.updaterPool.stop()
+	m.stopOnce.Do(func() {
+		if m.nfdController != nil {
+			m.nfdController.stop()
+		}
+		m.updaterPool.stop()
 
-	close(m.stop)
+		close(m.stop)
+	})
 }
 
 // Prune erases all NFD related properties from the node objects of the cluster.
@@ -1471,6 +1478,7 @@ func (m *nfdMaster) startNfdApiController() error {
 		DisableNodeFeatureGroup:      !nfdfeatures.NFDFeatureGate.Enabled(nfdfeatures.NodeFeatureGroupAPI),
 		ListSize:                     m.config.InformerPageSize,
 		OnNodeFeatureDelete:          m.markPendingDelete,
+		StopCh:                       m.stop,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to initialize CRD controller: %w", err)
