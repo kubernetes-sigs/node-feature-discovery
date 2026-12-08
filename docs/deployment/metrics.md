@@ -41,7 +41,8 @@ The exposed metrics are
 ## Kustomize
 
 To deploy NFD with metrics enabled using kustomize, you can use the
-[prometheus overlay](kustomize.md#metrics).
+[prometheus overlay](kustomize.md#metrics). To serve the metrics over HTTPS,
+see [Metrics over HTTPS](kustomize.md#metrics-over-https).
 
 ## Helm
 

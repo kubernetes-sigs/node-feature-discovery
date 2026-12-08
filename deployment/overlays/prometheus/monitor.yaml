@@ -17,4 +17,4 @@ spec:
     - node-feature-discovery
   selector:
     matchExpressions:
-    - {key: app, operator: In, values: ["nfd-master", "nfd-worker"]}
+    - {key: app, operator: In, values: ["nfd-master", "nfd-worker", "nfd-topology-updater", "nfd-gc"]}
