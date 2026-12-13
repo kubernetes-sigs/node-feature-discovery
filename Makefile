@@ -69,8 +69,11 @@ OPERATOR_IMAGE_REPO ?= $(IMAGE_REGISTRY)/node-feature-discovery-operator
 OPERATOR_IMAGE_TAG_NAME ?= $(OPERATOR_VERSION)
 OPERATOR_IMAGE_TAG ?= $(OPERATOR_IMAGE_REPO):$(OPERATOR_IMAGE_TAG_NAME)
 OPERATOR_IMAGE_EXTRA_TAGS := $(foreach tag,$(IMAGE_EXTRA_TAG_NAMES),$(OPERATOR_IMAGE_REPO):$(tag))
-OPERATOR_BASE_IMAGE_DEBUG ?= debian:bookworm-slim
-OPERATOR_BASE_IMAGE_PROD ?= gcr.io/distroless/base
+# The operator binary is built with CGO_ENABLED=0 and needs no libc or
+# OpenSSL, so the prod image uses distroless/static. Both bases follow the
+# Debian release of the operand image (BASE_IMAGE_FULL).
+OPERATOR_BASE_IMAGE_DEBUG ?= debian:trixie-slim
+OPERATOR_BASE_IMAGE_PROD ?= gcr.io/distroless/static-debian13
 
 PROJECT_DIR := $(shell dirname $(abspath $(lastword $(MAKEFILE_LIST))))
 OPERATOR_GOOS ?= linux
