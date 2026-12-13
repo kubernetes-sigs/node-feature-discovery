@@ -88,9 +88,17 @@ spec:
 Only `appArmorProfile` and `seLinuxOptions` can be set. The operator keeps
 its own worker security context (non-root, read-only root filesystem, no
 privilege escalation, all capabilities dropped, `RuntimeDefault` seccomp)
-and adds these two fields to it. AppArmor type `Unconfined` and the SELinux
-types `spc_t` and `unconfined_t` are rejected. The profile or policy must be
-loaded on every node the worker runs on.
+and adds these two fields to it. The profile or policy must be loaded on
+every node the worker runs on.
+
+The operator refuses values that turn confinement off: AppArmor type
+`Unconfined`, the `Localhost` AppArmor profile `unconfined`, and the SELinux
+types `spc_t` and `unconfined_t`. The API server accepts these values, and
+the operator checks them when it reconciles: it logs an error that names the
+field and does not create or update the nfd-worker DaemonSet until the value
+changes. The NodeFeatureDiscovery status does not show the cause and can
+still read `Available`. The list is not exhaustive: RBAC on
+NodeFeatureDiscovery objects remains the security boundary.
 
 ## Uninstallation
 

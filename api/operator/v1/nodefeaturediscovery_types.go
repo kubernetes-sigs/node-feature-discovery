@@ -120,8 +120,10 @@ type OperandSpec struct {
 	// worker security context (non-root, read-only root filesystem, no
 	// privilege escalation, all capabilities dropped, RuntimeDefault seccomp)
 	// and adds only the fields set here; no other securityContext field can
-	// be set. AppArmor type Unconfined and the SELinux types spc_t and
-	// unconfined_t are rejected.
+	// be set. The operator refuses AppArmor type Unconfined, the Localhost
+	// AppArmor profile unconfined and the SELinux types spc_t and
+	// unconfined_t: it logs an error and does not create or update the
+	// worker DaemonSet until the value changes.
 	// +optional
 	WorkerSecurityContext *WorkerSecurityContext `json:"workerSecurityContext,omitempty"`
 }
@@ -131,12 +133,13 @@ type OperandSpec struct {
 type WorkerSecurityContext struct {
 	// AppArmorProfile is the AppArmor profile of the nfd-worker container,
 	// e.g. type Localhost with the name of a profile loaded on every node
-	// the worker runs on. Type Unconfined is rejected.
+	// the worker runs on. The operator refuses type Unconfined and the
+	// Localhost profile unconfined.
 	// +optional
 	AppArmorProfile *corev1.AppArmorProfile `json:"appArmorProfile,omitempty"`
 
 	// SELinuxOptions is the SELinux context of the nfd-worker container.
-	// The types spc_t and unconfined_t are rejected.
+	// The operator refuses the types spc_t and unconfined_t.
 	// +optional
 	SELinuxOptions *corev1.SELinuxOptions `json:"seLinuxOptions,omitempty"`
 }
