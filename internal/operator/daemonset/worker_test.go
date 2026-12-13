@@ -174,6 +174,22 @@ spec:
       appArmorProfile:
         type: Unconfined
 `, `spec.operand.workerSecurityContext.appArmorProfile.type "Unconfined" is not allowed: nfd-worker must run confined`),
+		Entry("AppArmor Localhost profile named unconfined", `
+spec:
+  operand:
+    workerSecurityContext:
+      appArmorProfile:
+        type: Localhost
+        localhostProfile: unconfined
+`, `spec.operand.workerSecurityContext.appArmorProfile.localhostProfile "unconfined" is not allowed: nfd-worker must run confined`),
+		Entry("AppArmor Localhost profile named localhost/unconfined", `
+spec:
+  operand:
+    workerSecurityContext:
+      appArmorProfile:
+        type: Localhost
+        localhostProfile: localhost/unconfined
+`, `spec.operand.workerSecurityContext.appArmorProfile.localhostProfile "localhost/unconfined" is not allowed: nfd-worker must run confined`),
 		Entry("SELinux spc_t", `
 spec:
   operand:

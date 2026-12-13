@@ -18,6 +18,7 @@ package daemonset
 
 import (
 	"fmt"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 
@@ -66,8 +67,9 @@ func getWorkerAffinity() *corev1.Affinity {
 // context: the operator's hardened context plus the AppArmor profile and
 // SELinux options from spec.operand.workerSecurityContext. The override
 // cannot change the hardened fields, because WorkerSecurityContext does not
-// carry them. An override that turns AppArmor or SELinux confinement off is
-// rejected.
+// carry them. An override with an AppArmor profile or SELinux type known to
+// turn confinement off is rejected. The lists are not exhaustive: RBAC on
+// the NodeFeatureDiscovery object remains the boundary.
 func getWorkerSecurityContext(nfdInstance *nfdv1.NodeFeatureDiscovery) (*corev1.SecurityContext, error) {
 	sc := &corev1.SecurityContext{
 		ReadOnlyRootFilesystem:   ptr.To(true),
@@ -89,6 +91,12 @@ func getWorkerSecurityContext(nfdInstance *nfdv1.NodeFeatureDiscovery) (*corev1.
 	if p := override.AppArmorProfile; p != nil {
 		if p.Type == corev1.AppArmorProfileTypeUnconfined {
 			return nil, fmt.Errorf("spec.operand.workerSecurityContext.appArmorProfile.type %q is not allowed: nfd-worker must run confined", p.Type)
+		}
+		// The kernel resolves the profile name "unconfined" to no
+		// confinement, and CRI-O hands a Localhost name to the OCI runtime
+		// after trimming one "localhost/" prefix.
+		if p.LocalhostProfile != nil && strings.TrimPrefix(*p.LocalhostProfile, "localhost/") == "unconfined" {
+			return nil, fmt.Errorf("spec.operand.workerSecurityContext.appArmorProfile.localhostProfile %q is not allowed: nfd-worker must run confined", *p.LocalhostProfile)
 		}
 		sc.AppArmorProfile = p.DeepCopy()
 	}
