@@ -42,15 +42,23 @@ func TestWorkerSecurityContextCarriesOnlyLSMFields(t *testing.T) {
 		t.Fatalf("Unmarshal: %v", err)
 	}
 
-	got, err := json.Marshal(nfd.Spec.Operand)
+	encoded, err := json.Marshal(nfd.Spec.Operand)
 	if err != nil {
 		t.Fatalf("Marshal: %v", err)
 	}
 
-	const want = `{"servicePort":0,"workerSecurityContext":{` +
-		`"appArmorProfile":{"type":"Localhost","localhostProfile":"nfd-worker"},` +
-		`"seLinuxOptions":{"type":"nfd_worker_t","level":"s0"}}}`
-	if string(got) != want {
-		t.Errorf("operand round-trip:\n got: %s\nwant: %s", got, want)
+	// Compare only the workerSecurityContext key, so that other operand
+	// fields do not change the outcome, while a renamed JSON key still
+	// fails the test.
+	var operand map[string]json.RawMessage
+	if err := json.Unmarshal(encoded, &operand); err != nil {
+		t.Fatalf("Unmarshal operand: %v", err)
+	}
+	got := string(operand["workerSecurityContext"])
+
+	const want = `{"appArmorProfile":{"type":"Localhost","localhostProfile":"nfd-worker"},` +
+		`"seLinuxOptions":{"type":"nfd_worker_t","level":"s0"}}`
+	if got != want {
+		t.Errorf("workerSecurityContext round-trip:\n got: %s\nwant: %s", got, want)
 	}
 }
