@@ -5,7 +5,7 @@ default_registry('ttl.sh')
 allow_k8s_contexts('kubernetes-admin@kubernetes')
 
 BASE_IMAGE_MINIMAL="gcr.io/distroless/base"
-BASE_IMAGE_FULL="debian:bullseye-slim"
+BASE_IMAGE_FULL="debian:trixie-slim"
 BUILDER_IMAGE="golang:1.27-trixie"
 HOSTMOUNT_PREFIX="/host-"
 IMAGE_TAG_NAME = os.getenv('IMAGE_TAG_NAME', "master")

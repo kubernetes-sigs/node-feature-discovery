@@ -123,7 +123,7 @@ makefile overrides.
 
 | Variable                   | Description                                                       | Default value |
 | -------------------------- | ----------------------------------------------------------------- | ------------- |
-| BASE_IMAGE_FULL            | Base image of the full image variant                              | debian:trixie-slim |
+| BASE_IMAGE_FULL            | Base image of the full image variant (must be Debian-based)       | debian:trixie-slim |
 | BASE_IMAGE_MINIMAL         | Base image of the minimal image variant                           | scratch |
 | BUILDER_IMAGE              | Go builder image for the container build (must be Debian-based)   | golang:1.27-trixie |
 | CONTAINER_RUN_CMD          | Command to run helper containers (docs build, mdlint)             | docker run |
