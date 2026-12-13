@@ -21,10 +21,13 @@ spec:
               - "BMI2"
               - "CLMUL"
               - "CMOV"
+              - "CMPXCHG8"
               - "CX16"
               - "ERMS"
               - "F16C"
+              - "FXSR"
               - "HTT"
+              - "LAHF"
               - "LZCNT"
               - "MMX"
               - "MMXEXT"
@@ -41,6 +44,8 @@ spec:
               - "SSE4"
               - "SSE42"
               - "SSSE3"
+              - "SYSCALL"
+              - "X87"
 
     - name: "nfd built-in cpu-cpuid non-bool labels"
       labelsTemplate: |

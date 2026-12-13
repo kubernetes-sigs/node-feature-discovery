@@ -123,9 +123,11 @@ configuration options for details.
 | X86_64_V1, X86_64_V2, X86_64_V3, X86_64_V4 | x86-64 microarchitecture level (v1-v4) per the x86-64 psABI spec (cumulative; a v4 CPU gets all four flags). X86_64_V1 is the x86-64 baseline that essentially every amd64 node satisfies; it is kept mainly as a "level detection succeeded" marker, adding little scheduling signal beyond kubernetes.io/arch=amd64. |
 
 By default, the following CPUID flags have been blacklisted: AVX10 (use
-AVX10_VERSION instead), BMI1, BMI2, CLMUL, CMOV, CX16, ERMS, F16C, HTT, LZCNT,
-MMX, MMXEXT, NX, POPCNT, RDRAND, RDSEED, RDTSCP, SGX, SGXLC, SSE, SSE2, SSE3,
-SSE4, SSE42, SSSE3 and TDX_GUEST. See
+AVX10_VERSION instead), BMI1, BMI2, CLMUL, CMOV, CMPXCHG8, CX16, ERMS, F16C,
+FXSR, HTT, LAHF, LZCNT, MMX, MMXEXT, NX, POPCNT, RDRAND, RDSEED, RDTSCP, SGX,
+SGXLC, SSE, SSE2, SSE3, SSE4, SSE42, SSSE3, SYSCALL, TDX_GUEST and X87. The
+x86-64 psABI requires CMPXCHG8, FXSR, SYSCALL and X87 for x86-64-v1 and LAHF
+for x86-64-v2, so select on X86_64_V1 or X86_64_V2 instead. See
 [`sources.cpu`](../reference/worker-configuration-reference.md#sourcescpu)
 configuration options to change the behavior.
 

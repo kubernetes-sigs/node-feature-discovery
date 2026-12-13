@@ -34,10 +34,13 @@
 #        - "BMI2"
 #        - "CLMUL"
 #        - "CMOV"
+#        - "CMPXCHG8"
 #        - "CX16"
 #        - "ERMS"
 #        - "F16C"
+#        - "FXSR"
 #        - "HTT"
+#        - "LAHF"
 #        - "LZCNT"
 #        - "MMX"
 #        - "MMXEXT"
@@ -54,7 +57,9 @@
 #        - "SSE4"
 #        - "SSE42"
 #        - "SSSE3"
+#        - "SYSCALL"
 #        - "TDX_GUEST"
+#        - "X87"
 #      attributeWhitelist:
 #  kernel:
 #    kconfigFile: "/path/to/kconfig"

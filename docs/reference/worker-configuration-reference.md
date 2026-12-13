@@ -367,9 +367,9 @@ Prevent publishing cpuid features listed in this option.
 
 > **NOTE:** overridden by `sources.cpu.cpuid.attributeWhitelist` (if specified)
 
-Default: `[AVX10, BMI1, BMI2, CLMUL, CMOV, CX16, ERMS, F16C, HTT, LZCNT, MMX, MMXEXT,
-NX, POPCNT, RDRAND, RDSEED, RDTSCP, SGX, SGXLC, SSE, SSE2, SSE3, SSE4,
-SSE42, SSSE3, TDX_GUEST]`
+Default: `[AVX10, BMI1, BMI2, CLMUL, CMOV, CMPXCHG8, CX16, ERMS, F16C, FXSR, HTT,
+LAHF, LZCNT, MMX, MMXEXT, NX, POPCNT, RDRAND, RDSEED, RDTSCP, SGX, SGXLC, SSE,
+SSE2, SSE3, SSE4, SSE42, SSSE3, SYSCALL, TDX_GUEST, X87]`
 
 Example:
 
