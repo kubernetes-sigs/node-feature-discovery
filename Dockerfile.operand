@@ -11,7 +11,7 @@
 ARG BUILDER_IMAGE
 ARG BASE_IMAGE_FULL
 ARG BASE_IMAGE_MINIMAL
-ARG XX_IMAGE=tonistiigi/xx@sha256:010d4b66aed389848b0694f91c7aaee9df59a6f20be7f5d12e53663a37bd14e2
+ARG XX_IMAGE=tonistiigi/xx@sha256:40fe21f44bb8cddf1eb1226db190d0a984118f62ee02a91b77d99448d28264a6
 
 # Cross-build helper (host arch; never shipped)
 FROM --platform=$BUILDPLATFORM ${XX_IMAGE} AS xx
