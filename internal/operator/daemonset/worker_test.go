@@ -105,6 +105,30 @@ spec:
 		Expect(c.SecurityContext).To(Equal(expected))
 	})
 
+	It("adds both the AppArmor profile and the SELinux options from one override", func() {
+		c, err := desiredWorkerContainer(nfdFromYAML(`
+spec:
+  operand:
+    image: test-image
+    workerSecurityContext:
+      appArmorProfile:
+        type: Localhost
+        localhostProfile: nfd-worker
+      seLinuxOptions:
+        type: nfd_worker_t
+        level: s0
+`))
+		Expect(err).NotTo(HaveOccurred())
+
+		expected := hardenedWorkerSecurityContext()
+		expected.AppArmorProfile = &corev1.AppArmorProfile{
+			Type:             corev1.AppArmorProfileTypeLocalhost,
+			LocalhostProfile: ptr.To("nfd-worker"),
+		}
+		expected.SELinuxOptions = &corev1.SELinuxOptions{Type: "nfd_worker_t", Level: "s0"}
+		Expect(c.SecurityContext).To(Equal(expected))
+	})
+
 	It("does not let the override weaken the hardened fields", func() {
 		c, err := desiredWorkerContainer(nfdFromYAML(`
 spec:
@@ -164,6 +188,25 @@ spec:
       seLinuxOptions:
         type: unconfined_t
 `, `spec.operand.workerSecurityContext.seLinuxOptions.type "unconfined_t" is not allowed: nfd-worker must run confined`),
+		Entry("SELinux spc_t next to a confining AppArmor profile", `
+spec:
+  operand:
+    workerSecurityContext:
+      appArmorProfile:
+        type: Localhost
+        localhostProfile: nfd-worker
+      seLinuxOptions:
+        type: spc_t
+`, `spec.operand.workerSecurityContext.seLinuxOptions.type "spc_t" is not allowed: nfd-worker must run confined`),
+		Entry("AppArmor Unconfined next to confining SELinux options", `
+spec:
+  operand:
+    workerSecurityContext:
+      appArmorProfile:
+        type: Unconfined
+      seLinuxOptions:
+        type: nfd_worker_t
+`, `spec.operand.workerSecurityContext.appArmorProfile.type "Unconfined" is not allowed: nfd-worker must run confined`),
 	)
 })
 
