@@ -171,13 +171,22 @@ root, with `crictl` and `journalctl` available:
 sudo deployment/apparmor/test-profile.sh deployment/apparmor/nfd-worker
 ```
 
-It checks that the profile parses without warnings, that it is loaded in
-enforce mode, that the running worker is confined by it, and that it denies
-the worker a read of `/host-sys/kernel/security/lsm`, which the default
-profile allows. That last check leaves one denial record for
-`/host-sys/kernel/security/lsm` on purpose. It reads the kernel log, so it
-fails when auditd takes the AppArmor records. Set `NAMESPACE` if the worker
-does not run in `node-feature-discovery`.
+It checks that the profile file parses without warnings, that the
+`nfd-worker` profile is loaded in enforce mode and that the running worker is
+confined by it. It then checks that the profile denies the worker two reads
+that containerd's default profile allows: `/host-sys/kernel/security/lsm`,
+which an explicit deny rule covers, and `/etc/hostname`, which no rule
+allows. Last, it runs a full one-shot discovery in the worker container and
+fails on any AppArmor denial under the profile, so it also catches a read on
+this node that the profile denies but the worker needs.
+
+All checks after the parse test the profile loaded in the kernel, not the
+file given on the command line, so load the file first, as in
+[Install the profile on each node](#install-the-profile-on-each-node). The
+denial checks leave denial records for `/host-sys/kernel/security/lsm` and
+`/etc/hostname` on purpose. The script reads the kernel log, so it fails when
+auditd takes the AppArmor records. Set `NAMESPACE` if the worker does not run
+in `node-feature-discovery`.
 
 Explicit `deny` rules in AppArmor profiles, including containerd's default
 profile, do not produce audit records unless the kernel's AppArmor audit mode
