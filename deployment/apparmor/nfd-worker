@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # AppArmor profile for the nfd-worker container. It allows reads of the
-# worker's own files and its read-only host mounts, and the network access to
-# reach the API server. Beyond abstractions/base it grants no writes, mount,
+# worker's own files and its read-only host mounts (of /boot, only the kernel
+# config), and the network access to reach the API server. Beyond abstractions/base it grants no writes, mount,
 # capabilities or module loading, and the worker cannot trace other processes.
 #
 # Requires AppArmor 4.0 or later userspace (Ubuntu 24.04 or later): older
@@ -52,12 +52,15 @@ profile nfd-worker flags=(attach_disconnected,mediate_deleted) {
   @{run}/secrets/kubernetes.io/serviceaccount/** r,
 
   # Host files mounted read-only into the container.
-  /host-boot/ r,
-  /host-boot/** r,
+  # Under /boot the worker reads only the kernel config, config-<release>
+  # (kernel feature source). Kernel and initrd images stay unreadable.
+  /host-boot/config-* r,
   /host-etc/os-release r,
   /host-lib/ r,
   /host-lib/** r,
   /host-proc/swaps r,
+  # All of /sys: the feature sources read sysfs trees that differ by
+  # architecture and hardware.
   /host-sys/ r,
   /host-sys/** r,
   /host-usr/lib/ r,

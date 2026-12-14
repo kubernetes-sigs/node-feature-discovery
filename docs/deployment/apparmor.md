@@ -45,9 +45,10 @@ allows:
 - reading the worker's configuration and `features.d`
   (`/etc/kubernetes/node-feature-discovery/`), its service account
   credentials, `/etc/hosts`, `/etc/resolv.conf` and `/etc/nsswitch.conf`;
-- reading the read-only host mounts: `/host-boot`, `/host-etc/os-release`,
-  `/host-lib`, `/host-proc/swaps`, `/host-sys`, `/host-usr/lib`, and
-  `/host-usr/src` when the Helm value `worker.mountUsrSrc` mounts it;
+- reading the kernel config in `/host-boot` (`/host-boot/config-*`) and the
+  read-only host mounts `/host-etc/os-release`, `/host-lib`,
+  `/host-proc/swaps`, `/host-sys`, `/host-usr/lib`, and `/host-usr/src` when
+  the Helm value `worker.mountUsrSrc` mounts it;
 - reading `/proc/modules`, the kernel release, `/proc/config.gz`,
   `/proc/sysinfo` (hypervisor detection on s390x), the listen backlog limit,
   the worker's own `/proc` entries and the cgroup CPU limit;
@@ -57,9 +58,15 @@ allows:
 Everything else is denied. The profile grants no writes beyond the
 `abstractions/base` defaults, no mount, no capabilities and no module loading,
 and the worker cannot trace other processes. Reads of the host's securityfs
-under `/host-sys/kernel/security` are denied and logged. A kernel config file
-set with `sources.kernel.kconfigFile` must be under one of the paths above,
-or the worker cannot read it.
+under `/host-sys/kernel/security` are denied and logged, and so are reads of
+the other files in `/host-boot`, such as initrd images. A kernel config file
+set with `sources.kernel.kconfigFile` must match one of the paths above, for
+example `/host-boot/config-<release>`, or the worker cannot read it.
+
+The profile allows all of `/host-sys`, because the feature sources read sysfs
+trees that differ by architecture and hardware. That includes files the
+worker does not need, such as cgroup files and EFI variables, which
+containerd's default profile allows as well.
 
 ## Install the profile on each node
 
