@@ -477,6 +477,12 @@ worker:
     #      - "device"
     #      - "subsystem_vendor"
     #      - "subsystem_device"
+    #    extraDeviceAttributes:
+    #      - "pciBusID"
+    #      - "numaNode"
+    #      - "pcieRoot"
+    #      - "pciePath"
+    #      - "physfn"
     #  usb:
     #    deviceClassWhitelist:
     #      - "0e"
