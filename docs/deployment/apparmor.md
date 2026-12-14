@@ -125,14 +125,37 @@ kernel log, so search there:
 sudo grep 'apparmor="DENIED"' /var/log/audit/audit.log | grep 'profile="nfd-worker"'
 ```
 
-Then check that `kernel.enabledmodule` and `kernel.config` are in the node's
-NodeFeature object (a missing kernel config also shows up as a
-`failed to read kconfig` error in the worker log) and that a `features.d`
-input shows up as a label within a few seconds:
+Then compare the kernel module counts in the node's NodeFeature object with
+the node's own. A worker that cannot read `modules.builtin` still publishes
+`kernel.enabledmodule`, with the loaded modules only. On the node, count the
+loaded modules, then the loaded and built-in modules together:
+
+```bash
+awk '{print $1}' /proc/modules | sort -u | wc -l
+{ awk '{print $1}' /proc/modules
+  awk -F/ '/\.ko$/ {sub(/\.ko$/, "", $NF); print $NF}' \
+    /lib/modules/"$(uname -r)"/modules.builtin
+} | sort -u | wc -l
+```
+
+The NodeFeature object must report the same two numbers, as the element
+counts of `kernel.loadedmodule` and `kernel.enabledmodule`:
 
 ```bash
 kubectl -n node-feature-discovery get nodefeature <node> \
-  -o go-template='{{len (index .spec.features.flags "kernel.enabledmodule").elements}}{{"\n"}}'
+  -o go-template='{{len (index .spec.features.flags "kernel.loadedmodule").elements}} {{len (index .spec.features.flags "kernel.enabledmodule").elements}}{{"\n"}}'
+```
+
+When the two numbers in the NodeFeature object are equal and
+`modules.builtin` lists modules, the worker could not read `modules.builtin`.
+The worker discovers again every 60 seconds by default, so a module loaded or
+unloaded within the last minute can make the counts differ.
+
+Then check that `kernel.config` is in the NodeFeature object (a missing kernel
+config also shows up as a `failed to read kconfig` error in the worker log)
+and that a `features.d` input shows up as a label within a few seconds:
+
+```bash
 kubectl -n node-feature-discovery get nodefeature <node> \
   -o go-template='{{len (index .spec.features.attributes "kernel.config").elements}}{{"\n"}}'
 echo nfd.apparmor.check=true | \
