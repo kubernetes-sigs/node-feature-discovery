@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: feature-file
+data:
+  nfd-lab: |
+    driver-ready=true

@@ -1,0 +1,15 @@
+# Tests share the cluster, so run them one at a time.
+apiVersion: chainsaw.kyverno.io/v1alpha2
+kind: Configuration
+metadata:
+  name: nfd-lab
+spec:
+  execution:
+    parallel: 1
+  timeouts:
+    apply: 30s
+    assert: 90s
+    cleanup: 60s
+    delete: 30s
+    error: 90s
+    exec: 60s

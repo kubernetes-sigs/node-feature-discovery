@@ -1,0 +1,14 @@
+apiVersion: nfd.k8s-sigs.io/v1alpha1
+kind: NodeFeatureRule
+metadata:
+  name: nfd-lab-pci-devices
+spec:
+  rules:
+  - name: "one label per device"
+    labelsTemplate: |
+      {{ range .pci.device }}pci-{{ .vendor }}-{{ .device }}.present=true
+      {{ end }}
+    matchFeatures:
+    - feature: pci.device
+      matchExpressions:
+        vendor: {op: In, value: ["10de", "15b3"]}

@@ -19,6 +19,13 @@ This page contains usage examples and demos.
 
 ## Demos
 
+### NFD lab
+
+A hands-on lab on a kind cluster with fake GPU nodes, no special hardware
+needed. Its scenarios walk through features, rules, labels, feature files and
+node groups, each with commands to try by hand and tests to run. See
+[NFD lab](nfd-lab/index.md).
+
 ### Usage demo
 
 [![asciicast](https://asciinema.org/a/247316.svg)](https://asciinema.org/a/247316)

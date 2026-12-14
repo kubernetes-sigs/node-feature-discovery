@@ -1,0 +1,26 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: labels-from-template
+spec:
+  description: |
+    Given gpu-node-2 with a GPU and a NIC, and a rule with a labels template.
+    Then gpu-node-2 gets one label per matched device.
+  steps:
+  - name: feature-and-rule
+    try:
+    - apply:
+        file: ../gpu-node-2-nodefeature.yaml
+    - apply:
+        file: rule.yaml
+  - name: one-label-each
+    try:
+    - assert:
+        resource:
+          apiVersion: v1
+          kind: Node
+          metadata:
+            name: gpu-node-2
+            labels:
+              feature.node.kubernetes.io/pci-10de-2330.present: "true"
+              feature.node.kubernetes.io/pci-15b3-1021.present: "true"

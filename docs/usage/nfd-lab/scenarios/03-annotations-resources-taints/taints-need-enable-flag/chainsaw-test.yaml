@@ -1,0 +1,68 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: taints-need-enable-flag
+spec:
+  description: |
+    Given gpu-node-1 with an H100 and a rule that taints GPU nodes.
+    Then gpu-node-1 gets no taint until nfd-master runs with enableTaints, then it does.
+    Deleting the rule removes the taint.
+  steps:
+  - name: feature
+    try:
+    - apply:
+        file: ../../shared/gpu-node-1-nodefeature.yaml
+  # Deleted by step rule-deleted. The cleanup covers a failed run.
+  - name: rule
+    skipDelete: true
+    try:
+    - apply:
+        file: rule.yaml
+    cleanup:
+    - delete:
+        file: rule.yaml
+  - name: settle
+    try:
+    - sleep:
+        duration: 5s
+  - name: stays-untainted
+    try:
+    - assert:
+        resource:
+          apiVersion: v1
+          kind: Node
+          metadata:
+            name: gpu-node-1
+          spec:
+            ((taints || `[]`)[?key == 'example.com/gpu'] | length(@)): 0
+  - name: enable-taints
+    try:
+    - script:
+        timeout: 5m
+        content: ../../../setup/nfd.sh --set master.enableTaints=true
+    cleanup:
+    - script:
+        timeout: 5m
+        content: ../../../setup/nfd.sh
+  - name: tainted
+    try:
+    - assert:
+        resource:
+          apiVersion: v1
+          kind: Node
+          metadata:
+            name: gpu-node-1
+          spec:
+            ((taints || `[]`)[?key == 'example.com/gpu' && effect == 'NoSchedule'] | length(@)): 1
+  - name: rule-deleted
+    try:
+    - delete:
+        file: rule.yaml
+    - assert:
+        resource:
+          apiVersion: v1
+          kind: Node
+          metadata:
+            name: gpu-node-1
+          spec:
+            ((taints || `[]`)[?key == 'example.com/gpu'] | length(@)): 0

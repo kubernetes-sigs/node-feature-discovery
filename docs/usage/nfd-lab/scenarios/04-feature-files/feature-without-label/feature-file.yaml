@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: feature-file
+data:
+  nfd-lab: |
+    # +no-label
+    driver-version=580.65

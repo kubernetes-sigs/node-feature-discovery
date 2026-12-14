@@ -1,0 +1,47 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: worker-discovers-features
+spec:
+  description: |
+    Given NFD installed.
+    Then the real worker has NFD labels and a NodeFeature named after it, and the KWOK nodes have no NFD labels.
+  bindings:
+  - name: nodes
+    value: (x_k8s_list($client, 'v1', 'Node', '').items)
+  - name: workers
+    value: ($nodes[?metadata.labels.type != 'kwok' && metadata.labels."node-role.kubernetes.io/control-plane" == null])
+  - name: kwok
+    value: ($nodes[?metadata.labels.type == 'kwok'])
+  steps:
+  - name: worker-labelled
+    try:
+    - assert:
+        resource:
+          apiVersion: v1
+          kind: Namespace
+          metadata:
+            name: ($namespace)
+          (length($workers) > `0`): true
+          (length($workers[?metadata.labels."feature.node.kubernetes.io/kernel-version.major" != null])): (length($workers))
+  - name: worker-nodefeature
+    try:
+    - assert:
+        resource:
+          apiVersion: nfd.k8s-sigs.io/v1alpha1
+          kind: NodeFeature
+          metadata:
+            name: ($workers[0].metadata.name)
+            namespace: node-feature-discovery
+            labels:
+              nfd.node.kubernetes.io/node-name: ($workers[0].metadata.name)
+  - name: kwok-unlabelled
+    try:
+    - assert:
+        resource:
+          apiVersion: v1
+          kind: Namespace
+          metadata:
+            name: ($namespace)
+          (length($kwok)): 2
+          (length($kwok[?length(keys(metadata.labels)[?starts_with(@, 'feature.node.kubernetes.io/')]) > `0`])): 0

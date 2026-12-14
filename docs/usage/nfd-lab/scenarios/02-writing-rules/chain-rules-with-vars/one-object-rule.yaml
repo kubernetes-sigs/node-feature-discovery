@@ -1,0 +1,30 @@
+apiVersion: nfd.k8s-sigs.io/v1alpha1
+kind: NodeFeatureRule
+metadata:
+  name: nfd-lab-ai-node
+spec:
+  rules:
+  - name: "has gpu"
+    vars:
+      has-gpu: "true"
+    matchFeatures:
+    - feature: pci.device
+      matchExpressions:
+        vendor: {op: In, value: ["10de"]}
+        class: {op: In, value: ["0302"]}
+  - name: "has infiniband"
+    vars:
+      has-ib: "true"
+    matchFeatures:
+    - feature: pci.device
+      matchExpressions:
+        vendor: {op: In, value: ["15b3"]}
+        class: {op: In, value: ["0207"]}
+  - name: "ai node"
+    labels:
+      ai-node: "true"
+    matchFeatures:
+    - feature: rule.matched
+      matchExpressions:
+        has-gpu: {op: IsTrue}
+        has-ib: {op: IsTrue}

@@ -1,0 +1,20 @@
+# An H100 GPU and a ConnectX-7 InfiniBand NIC. IDs from https://pci-ids.ucw.cz
+apiVersion: nfd.k8s-sigs.io/v1alpha1
+kind: NodeFeature
+metadata:
+  name: gpu-node-2-gpu-agent
+  labels:
+    nfd.node.kubernetes.io/node-name: gpu-node-2
+spec:
+  features:
+    instances:
+      pci.device:
+        elements:
+        - attributes:
+            class: "0302"
+            vendor: "10de"
+            device: "2330"
+        - attributes:
+            class: "0207"
+            vendor: "15b3"
+            device: "1021"

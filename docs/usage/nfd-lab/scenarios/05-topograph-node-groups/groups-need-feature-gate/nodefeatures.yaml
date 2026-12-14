@@ -1,0 +1,30 @@
+# An example of what an external tool such as Topograph writes for each node, trimmed to the fields NFD reads.
+apiVersion: nfd.k8s-sigs.io/v1alpha1
+kind: NodeFeature
+metadata:
+  name: topograph-node-gpu-node-1
+  namespace: node-feature-discovery
+  labels:
+    nfd.node.kubernetes.io/node-name: gpu-node-1
+spec:
+  features:
+    attributes:
+      topograph.network:
+        elements:
+          fabric-tier-0: leaf-1
+          fabric-tier-1: spine-1
+---
+apiVersion: nfd.k8s-sigs.io/v1alpha1
+kind: NodeFeature
+metadata:
+  name: topograph-node-gpu-node-2
+  namespace: node-feature-discovery
+  labels:
+    nfd.node.kubernetes.io/node-name: gpu-node-2
+spec:
+  features:
+    attributes:
+      topograph.network:
+        elements:
+          fabric-tier-0: leaf-2
+          fabric-tier-1: spine-1
