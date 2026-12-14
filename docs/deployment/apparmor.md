@@ -195,15 +195,38 @@ them and their NFD labels are no longer updated.
 ## Rollback
 
 Restore the default worker and wait for the rollout before unloading the
-profile:
+profile. With Kustomize:
 
 ```bash
 kubectl apply -k deployment/overlays/default
 kubectl -n node-feature-discovery rollout status daemonset/nfd-worker
+```
+
+With Helm, upgrade the release with `--reset-values` and your other values
+files, without `deployment/apparmor/worker-values.yaml`:
+
+```bash
+helm upgrade nfd deployment/helm/node-feature-discovery \
+  -n node-feature-discovery --reset-values
+kubectl -n node-feature-discovery rollout status \
+  daemonset/nfd-node-feature-discovery-worker
+```
+
+Without `--reset-values`, an upgrade that is given no values reuses the
+previous release's values, `appArmorProfile` included. `--reuse-values` keeps
+them too.
+
+Then check that no DaemonSet in the namespace still sets an AppArmor profile.
+The command must print an empty line:
+
+```bash
+kubectl -n node-feature-discovery get daemonset \
+  -o jsonpath='{..appArmorProfile}{"\n"}'
+```
+
+Unload and remove the profile on each node only after that:
+
+```bash
 sudo apparmor_parser -R /etc/apparmor.d/nfd-worker
 sudo rm /etc/apparmor.d/nfd-worker
 ```
-
-With Helm, upgrade the release without `deployment/apparmor/worker-values.yaml`
-before unloading the profile. Do not use `--reuse-values` for that upgrade: it
-keeps the previous release's values, including `appArmorProfile`.
