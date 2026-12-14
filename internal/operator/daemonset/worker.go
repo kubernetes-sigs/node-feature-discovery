@@ -68,8 +68,9 @@ func getWorkerAffinity() *corev1.Affinity {
 // SELinux options from spec.operand.workerSecurityContext. The override
 // cannot change the hardened fields, because WorkerSecurityContext does not
 // carry them. An override with an AppArmor profile or SELinux type known to
-// turn confinement off is rejected. The lists are not exhaustive: RBAC on
-// the NodeFeatureDiscovery object remains the boundary.
+// turn confinement off, or with a ":" in the SELinux user, role or type, is
+// rejected. The lists are not exhaustive: RBAC on the NodeFeatureDiscovery
+// object remains the boundary.
 func getWorkerSecurityContext(nfdInstance *nfdv1.NodeFeatureDiscovery) (*corev1.SecurityContext, error) {
 	sc := &corev1.SecurityContext{
 		ReadOnlyRootFilesystem:   ptr.To(true),
@@ -99,6 +100,20 @@ func getWorkerSecurityContext(nfdInstance *nfdv1.NodeFeatureDiscovery) (*corev1.
 	}
 
 	if o := override.SELinuxOptions; o != nil {
+		// go-selinux, which CRI-O and containerd use, joins user, role, type
+		// and level with ":" into the process label, so a ":" in user, role
+		// or type can set the fields after it: type "spc_t:s0" with level
+		// "c0" gives the label system_u:system_r:spc_t:s0:c0. A level
+		// contains ":" by design.
+		for _, f := range []struct{ name, value string }{
+			{"user", o.User},
+			{"role", o.Role},
+			{"type", o.Type},
+		} {
+			if strings.Contains(f.value, ":") {
+				return nil, fmt.Errorf("spec.operand.workerSecurityContext.seLinuxOptions.%s %q is not allowed: it must not contain \":\"", f.name, f.value)
+			}
+		}
 		// Both types run a container without SELinux confinement.
 		switch o.Type {
 		case "spc_t", "unconfined_t":

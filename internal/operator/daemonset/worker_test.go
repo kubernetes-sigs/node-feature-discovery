@@ -284,6 +284,28 @@ spec:
       seLinuxOptions:
         type: unconfined_t
 `, `spec.operand.workerSecurityContext.seLinuxOptions.type "unconfined_t" is not allowed: nfd-worker must run confined`),
+		Entry("SELinux type spc_t:s0 with level c0", `
+spec:
+  operand:
+    workerSecurityContext:
+      seLinuxOptions:
+        type: "spc_t:s0"
+        level: c0
+`, `spec.operand.workerSecurityContext.seLinuxOptions.type "spc_t:s0" is not allowed: it must not contain ":"`),
+		Entry("SELinux role system_r:spc_t", `
+spec:
+  operand:
+    workerSecurityContext:
+      seLinuxOptions:
+        role: "system_r:spc_t"
+`, `spec.operand.workerSecurityContext.seLinuxOptions.role "system_r:spc_t" is not allowed: it must not contain ":"`),
+		Entry("SELinux user system_u:system_r:spc_t:s0", `
+spec:
+  operand:
+    workerSecurityContext:
+      seLinuxOptions:
+        user: "system_u:system_r:spc_t:s0"
+`, `spec.operand.workerSecurityContext.seLinuxOptions.user "system_u:system_r:spc_t:s0" is not allowed: it must not contain ":"`),
 		Entry("SELinux spc_t next to a confining AppArmor profile", `
 spec:
   operand:
@@ -332,6 +354,23 @@ spec:
 		Entry("a name with the localhost/ prefix", "localhost/nfd-worker"),
 		Entry("a child profile", "nfd-worker//child"),
 	)
+
+	It("keeps an SELinux level with categories, which contains a colon", func() {
+		c, err := desiredWorkerContainer(nfdFromYAML(`
+spec:
+  operand:
+    image: test-image
+    workerSecurityContext:
+      seLinuxOptions:
+        type: nfd_worker_t
+        level: "s0:c123,c456"
+`))
+		Expect(err).NotTo(HaveOccurred())
+
+		expected := hardenedWorkerSecurityContext()
+		expected.SELinuxOptions = &corev1.SELinuxOptions{Type: "nfd_worker_t", Level: "s0:c123,c456"}
+		Expect(c.SecurityContext).To(Equal(expected))
+	})
 })
 
 var _ = Describe("getWorkerToleration", func() {
