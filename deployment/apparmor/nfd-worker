@@ -68,8 +68,9 @@ profile nfd-worker flags=(attach_disconnected,mediate_deleted) {
   /host-usr/src/** r,
 
   # The host's securityfs is visible under /host-sys, where containerd's
-  # default profile does not cover it. The worker never reads it.
-  audit deny /host-sys/kernel/security/** rwklx,
+  # default profile does not cover it. The worker never reads it. {,**}
+  # covers the directory itself too, so listing it is denied as well.
+  audit deny /host-sys/kernel/security/{,**} rwklx,
 
   # Loaded kernel modules, the kernel release and the first kernel config
   # candidate (kernel feature source).
