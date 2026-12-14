@@ -79,9 +79,6 @@ spec:
           readOnly: true
         - mountPath: /etc/kubernetes/node-feature-discovery
           name: nfd-worker-config
-        - mountPath: /etc/kubernetes/node-feature-discovery/source.d
-          name: nfd-hooks
-          readOnly: true
         - mountPath: /etc/kubernetes/node-feature-discovery/features.d
           name: nfd-features
           readOnly: true
@@ -110,9 +107,6 @@ spec:
       - hostPath:
           path: /sys
         name: host-sys
-      - hostPath:
-          path: /etc/kubernetes/node-feature-discovery/source.d
-        name: nfd-hooks
       - hostPath:
           path: /etc/kubernetes/node-feature-discovery/features.d
         name: nfd-features
