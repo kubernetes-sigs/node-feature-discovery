@@ -69,8 +69,11 @@ OPERATOR_IMAGE_REPO ?= $(IMAGE_REGISTRY)/node-feature-discovery-operator
 OPERATOR_IMAGE_TAG_NAME ?= $(OPERATOR_VERSION)
 OPERATOR_IMAGE_TAG ?= $(OPERATOR_IMAGE_REPO):$(OPERATOR_IMAGE_TAG_NAME)
 OPERATOR_IMAGE_EXTRA_TAGS := $(foreach tag,$(IMAGE_EXTRA_TAG_NAMES),$(OPERATOR_IMAGE_REPO):$(tag))
-OPERATOR_BASE_IMAGE_DEBUG ?= debian:bookworm-slim
-OPERATOR_BASE_IMAGE_PROD ?= gcr.io/distroless/base
+# The operator binary is built with CGO_ENABLED=0 and needs no libc or
+# OpenSSL, so the prod image uses distroless/static. Both bases follow the
+# Debian release of the operand image (BASE_IMAGE_FULL).
+OPERATOR_BASE_IMAGE_DEBUG ?= debian:trixie-slim
+OPERATOR_BASE_IMAGE_PROD ?= gcr.io/distroless/static-debian13
 
 PROJECT_DIR := $(shell dirname $(abspath $(lastword $(MAKEFILE_LIST))))
 OPERATOR_GOOS ?= linux
@@ -184,10 +187,12 @@ image-all: ensure-buildx yamls
 	$(IMAGE_BUILDX_CMD) $(IMAGE_BUILD_ARGS) $(IMAGE_BUILD_ARGS_MINIMAL)
 
 # Local cross-build smoke test for the full release matrix. Does NOT push;
-# does NOT --load. Exits non-zero on the first platform that fails to build.
-# Use to reproduce CI cross-build issues locally; leaves images named
-# nfd-cross-test:<plat> in the local cache for inspection (run
-# `docker image prune` or `docker rmi nfd-cross-test:*` to clean up).
+# does NOT --load. Exits non-zero on the first platform and target that fails
+# to build. It builds both targets because the full stage runs apt-get, under
+# QEMU on a foreign platform. Use to reproduce CI cross-build issues locally;
+# leaves images named nfd-cross-test:<plat>-<target> in the local cache for
+# inspection (run `docker image prune` or `docker rmi nfd-cross-test:*` to
+# clean up).
 #
 # This recipe re-spells the docker buildx flags from IMAGE_BUILDX_CMD
 # rather than reusing the variable because IMAGE_BUILDX_CMD bakes in
@@ -197,12 +202,14 @@ image-all: ensure-buildx yamls
 # to match CI behaviour (fresh base images per smoke run).
 image-cross-test: ensure-buildx yamls
 	@for plat in $$(echo $(IMAGE_ALL_PLATFORMS) | tr , ' '); do \
-	  echo "===> $$plat"; \
-	  DOCKER_CLI_EXPERIMENTAL=enabled docker buildx build \
-	    --builder=nfd-builder --platform=$$plat --progress=auto --pull \
-	    $(IMAGE_BUILD_ARGS) --target minimal \
-	    -t nfd-cross-test:$$(echo $$plat | tr / -) . \
-	    || { echo "FAIL $$plat"; exit 1; }; \
+	  for target in full minimal; do \
+	    echo "===> $$plat $$target"; \
+	    DOCKER_CLI_EXPERIMENTAL=enabled docker buildx build \
+	      --builder=nfd-builder --platform=$$plat --progress=auto --pull \
+	      $(IMAGE_BUILD_ARGS) --target $$target \
+	      -t nfd-cross-test:$$(echo $$plat | tr / -)-$$target . \
+	      || { echo "FAIL $$plat $$target"; exit 1; }; \
+	  done; \
 	done
 
 # clean NFD labels on all nodes

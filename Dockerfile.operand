@@ -11,7 +11,7 @@
 ARG BUILDER_IMAGE
 ARG BASE_IMAGE_FULL
 ARG BASE_IMAGE_MINIMAL
-ARG XX_IMAGE=tonistiigi/xx@sha256:010d4b66aed389848b0694f91c7aaee9df59a6f20be7f5d12e53663a37bd14e2
+ARG XX_IMAGE=tonistiigi/xx@sha256:40fe21f44bb8cddf1eb1226db190d0a984118f62ee02a91b77d99448d28264a6
 
 # Cross-build helper (host arch; never shipped)
 FROM --platform=$BUILDPLATFORM ${XX_IMAGE} AS xx
@@ -89,10 +89,21 @@ RUN --mount=type=cache,target=/go/pkg/mod/ \
     done && \
     xx-verify /go/bin/nfd-master
 
-# Runtime stages run at $TARGETPLATFORM (implicit). They only COPY, set USER,
-# and set ENV — trivial work under QEMU.
+# Runtime stages run at $TARGETPLATFORM (implicit). The minimal stage only
+# copies files and sets USER and ENV. The full stage also runs apt-get, under
+# QEMU when the target platform differs from the build host.
 
 FROM ${BASE_IMAGE_FULL:-debian:stable-slim} AS full
+
+# Apply the Debian updates, security fixes included, published after the
+# base image was built. BASE_IMAGE_FULL picks the Debian release.
+# --error-on=any fails the build when an index cannot be fetched. Without it
+# apt-get update only warns, and the upgrade then applies nothing.
+# --with-new-pkgs installs a new dependency that an update needs. Without it
+# apt-get upgrade keeps that update back and still exits 0.
+RUN apt-get update --error-on=any && \
+    DEBIAN_FRONTEND=noninteractive apt-get -y --no-install-recommends --with-new-pkgs upgrade && \
+    rm -rf /var/lib/apt/lists/*
 
 USER 65534:65534
 ENV GRPC_GO_LOG_SEVERITY_LEVEL="INFO"
