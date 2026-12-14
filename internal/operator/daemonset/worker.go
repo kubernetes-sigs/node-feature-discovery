@@ -92,10 +92,7 @@ func getWorkerSecurityContext(nfdInstance *nfdv1.NodeFeatureDiscovery) (*corev1.
 		if p.Type == corev1.AppArmorProfileTypeUnconfined {
 			return nil, fmt.Errorf("spec.operand.workerSecurityContext.appArmorProfile.type %q is not allowed: nfd-worker must run confined", p.Type)
 		}
-		// The kernel resolves the profile name "unconfined" to no
-		// confinement, and CRI-O hands a Localhost name to the OCI runtime
-		// after trimming one "localhost/" prefix.
-		if p.LocalhostProfile != nil && strings.TrimPrefix(*p.LocalhostProfile, "localhost/") == "unconfined" {
+		if p.LocalhostProfile != nil && refusedLocalhostProfile(*p.LocalhostProfile) {
 			return nil, fmt.Errorf("spec.operand.workerSecurityContext.appArmorProfile.localhostProfile %q is not allowed: nfd-worker must run confined", *p.LocalhostProfile)
 		}
 		sc.AppArmorProfile = p.DeepCopy()
@@ -111,6 +108,28 @@ func getWorkerSecurityContext(nfdInstance *nfdv1.NodeFeatureDiscovery) (*corev1.
 	}
 
 	return sc, nil
+}
+
+// refusedLocalhostProfile reports whether the operator refuses a Localhost
+// AppArmor profile name that the kernel can resolve to its built-in
+// unconfined profile. CRI-O hands the name to the OCI runtime after trimming
+// one "localhost/" prefix. The kernel reads the name up to the first NUL
+// byte and ignores surrounding whitespace. If no loaded profile has the
+// name, the kernel uses the unconfined profile for any prefix of
+// "unconfined", such as "u". A leading "&" stacks the profile on the
+// runtime's own label and "//&" separates stacked profiles. A leading ":"
+// names a policy namespace, which resolves to its unconfined profile when
+// no profile name follows. The operator refuses all three forms. It cannot
+// see which profiles a node has loaded, so a loaded profile in unconfined or
+// complain mode, such as runc on Ubuntu, passes this check.
+func refusedLocalhostProfile(name string) bool {
+	name = strings.TrimPrefix(name, "localhost/")
+	name, _, _ = strings.Cut(name, "\x00")
+	name = strings.TrimSpace(name)
+	if strings.HasPrefix(name, "&") || strings.HasPrefix(name, ":") || strings.Contains(name, "//&") {
+		return true
+	}
+	return strings.HasPrefix("unconfined", name)
 }
 
 func getWorkerVolumeMounts() *[]corev1.VolumeMount {

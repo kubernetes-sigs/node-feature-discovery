@@ -190,6 +190,86 @@ spec:
         type: Localhost
         localhostProfile: localhost/unconfined
 `, `spec.operand.workerSecurityContext.appArmorProfile.localhostProfile "localhost/unconfined" is not allowed: nfd-worker must run confined`),
+		Entry("AppArmor Localhost profile u, a prefix of unconfined", `
+spec:
+  operand:
+    workerSecurityContext:
+      appArmorProfile:
+        type: Localhost
+        localhostProfile: u
+`, `spec.operand.workerSecurityContext.appArmorProfile.localhostProfile "u" is not allowed: nfd-worker must run confined`),
+		Entry("AppArmor Localhost profile unconfine, a prefix of unconfined", `
+spec:
+  operand:
+    workerSecurityContext:
+      appArmorProfile:
+        type: Localhost
+        localhostProfile: unconfine
+`, `spec.operand.workerSecurityContext.appArmorProfile.localhostProfile "unconfine" is not allowed: nfd-worker must run confined`),
+		Entry("AppArmor Localhost profile localhost/unconf, a prefix of unconfined", `
+spec:
+  operand:
+    workerSecurityContext:
+      appArmorProfile:
+        type: Localhost
+        localhostProfile: localhost/unconf
+`, `spec.operand.workerSecurityContext.appArmorProfile.localhostProfile "localhost/unconf" is not allowed: nfd-worker must run confined`),
+		Entry("AppArmor Localhost profile &unconfined, stacked on the runtime's label", `
+spec:
+  operand:
+    workerSecurityContext:
+      appArmorProfile:
+        type: Localhost
+        localhostProfile: "&unconfined"
+`, `spec.operand.workerSecurityContext.appArmorProfile.localhostProfile "&unconfined" is not allowed: nfd-worker must run confined`),
+		Entry("AppArmor Localhost profile &nfd-worker, stacked on the runtime's label", `
+spec:
+  operand:
+    workerSecurityContext:
+      appArmorProfile:
+        type: Localhost
+        localhostProfile: "&nfd-worker"
+`, `spec.operand.workerSecurityContext.appArmorProfile.localhostProfile "&nfd-worker" is not allowed: nfd-worker must run confined`),
+		Entry("AppArmor Localhost profile :, the current policy namespace", `
+spec:
+  operand:
+    workerSecurityContext:
+      appArmorProfile:
+        type: Localhost
+        localhostProfile: ":"
+`, `spec.operand.workerSecurityContext.appArmorProfile.localhostProfile ":" is not allowed: nfd-worker must run confined`),
+		Entry("AppArmor Localhost profile u//&u, a stack of prefixes of unconfined", `
+spec:
+  operand:
+    workerSecurityContext:
+      appArmorProfile:
+        type: Localhost
+        localhostProfile: "u//&u"
+`, `spec.operand.workerSecurityContext.appArmorProfile.localhostProfile "u//&u" is not allowed: nfd-worker must run confined`),
+		Entry("AppArmor Localhost profile u after localhost/ and a space", `
+spec:
+  operand:
+    workerSecurityContext:
+      appArmorProfile:
+        type: Localhost
+        localhostProfile: "localhost/ u"
+`, `spec.operand.workerSecurityContext.appArmorProfile.localhostProfile "localhost/ u" is not allowed: nfd-worker must run confined`),
+		Entry("AppArmor Localhost profile u ended by a NUL byte", `
+spec:
+  operand:
+    workerSecurityContext:
+      appArmorProfile:
+        type: Localhost
+        localhostProfile: "u\0nfd-worker"
+`, `spec.operand.workerSecurityContext.appArmorProfile.localhostProfile "u\x00nfd-worker" is not allowed: nfd-worker must run confined`),
+		Entry("AppArmor Localhost profile u and a space ended by a NUL byte", `
+spec:
+  operand:
+    workerSecurityContext:
+      appArmorProfile:
+        type: Localhost
+        localhostProfile: "u \0"
+`, `spec.operand.workerSecurityContext.appArmorProfile.localhostProfile "u \x00" is not allowed: nfd-worker must run confined`),
 		Entry("SELinux spc_t", `
 spec:
   operand:
@@ -223,6 +303,34 @@ spec:
       seLinuxOptions:
         type: nfd_worker_t
 `, `spec.operand.workerSecurityContext.appArmorProfile.type "Unconfined" is not allowed: nfd-worker must run confined`),
+	)
+
+	DescribeTable("keeps a Localhost AppArmor profile name that cannot resolve to unconfined",
+		func(name string) {
+			nfd := nfdFromYAML(`
+spec:
+  operand:
+    image: test-image
+`)
+			nfd.Spec.Operand.WorkerSecurityContext = &nfdv1.WorkerSecurityContext{
+				AppArmorProfile: &corev1.AppArmorProfile{
+					Type:             corev1.AppArmorProfileTypeLocalhost,
+					LocalhostProfile: ptr.To(name),
+				},
+			}
+			c, err := desiredWorkerContainer(nfd)
+			Expect(err).NotTo(HaveOccurred())
+
+			expected := hardenedWorkerSecurityContext()
+			expected.AppArmorProfile = &corev1.AppArmorProfile{
+				Type:             corev1.AppArmorProfileTypeLocalhost,
+				LocalhostProfile: ptr.To(name),
+			}
+			Expect(c.SecurityContext).To(Equal(expected))
+		},
+		Entry("a name that starts with unconfined", "unconfined-nfd-worker"),
+		Entry("a name with the localhost/ prefix", "localhost/nfd-worker"),
+		Entry("a child profile", "nfd-worker//child"),
 	)
 })
 
