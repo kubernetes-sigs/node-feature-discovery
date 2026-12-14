@@ -1024,8 +1024,13 @@ The following features are available for matching:
 | **`network.virtual`** | instance |          |            | Virtual network interfaces present in the system |
 |                  |              | **`name`** | string   | Name of the network interface |
 |                  |              | **`<sysfs-attribute>`** | string | Sysfs network interface attribute, available attributes: `operstate`, `speed`, `mtu` |
-| **`pci.device`** | instance     |          |            | PCI devices present in the system |
+| **`pci.device`** | instance     |          |            | PCI devices present in the system. The `pciBusID`, `numaNode`, `pcieRoot`, `pciePath` and `physfn` attributes are present only when listed in [`sources.pci.extraDeviceAttributes`](../reference/worker-configuration-reference.md#sourcespciextradeviceattributes) |
 |                  |              | **`<sysfs-attribute>`** | string | Value of the sysfs device attribute, available attributes: `class`, `vendor`, `device`, `subsystem_vendor`, `subsystem_device`, `sriov_totalvfs`, `iommu_group/type`, `iommu/intel-iommu/version` |
+|                  |              | **`pciBusID`** | string | Full PCI address (`<domain>:<bus>:<device>.<function>`) of the device, as named in sysfs. Named after the Kubernetes DRA standard attribute `resource.kubernetes.io/pciBusID`. PCI domains wider than four hex digits, such as Intel VMD domains (`10000:01:00.0`), are kept, although the DRA `deviceattribute` helpers reject them. The `bus_info` attribute of a `network.device` whose parent device is a PCI device holds the same address, which links the network interface to its `pci.device` |
+|                  |              | **`numaNode`** | string | NUMA node of the device, from the kernel's `numa_node` sysfs file. Named after the Kubernetes DRA standard attribute `resource.kubernetes.io/numaNode`, in its scalar form. Not present when the kernel reports no NUMA affinity (`-1`) or the value cannot be read |
+|                  |              | **`pcieRoot`** | string | PCIe root complex of the device (`pci<domain>:<bus>`, e.g. `pci0000:3a`), the first component under `devices/` of the target of its `/sys/bus/pci/devices` entry. Named after the Kubernetes DRA standard attribute `resource.kubernetes.io/pcieRoot`. Not present when the sysfs entry is not a relative link to `devices/pci.../<address>` |
+|                  |              | **`pciePath`** | string | Path from the PCIe root complex to the device: the components of the sysfs link target between `pcieRoot` and the device, root first and separated by `/`. These are usually the root port and any switch ports, e.g. `0000:3a:00.0/0000:3b:00.0/0000:3c:08.0` for a device behind root port `0000:3a:00.0` and a switch with upstream port `0000:3b:00.0`. A device behind Intel VMD also lists the VMD device and its root bus (`0000:00:0e.0/pci10000:00/10000:00:02.0`). Not present for a device directly on the root bus, or when the sysfs entry is not a relative link to `devices/pci.../<address>` |
+|                  |              | **`physfn`** | string | PCI address of the parent physical function. Present only on SR-IOV virtual functions whose `physfn` link resolves |
 | **`storage.block`** | instance |          |             | Block storage devices present in the system |
 |                  |              | **`name`** | string   | Name of the block device |
 |                  |              | **`<sysfs-attribute>`** | string | Sysfs network interface attribute, available attributes: `dax`, `rotational`, `nr_zones`, `zoned` |
@@ -1055,6 +1060,105 @@ The following features are available for matching:
 |                  |              | **`<sysfs-attribute>`** | string | Value of the sysfs device attribute, available attributes: `class`, `vendor`, `device`, `serial` |
 | **`rule.matched`** | attribute  |          |            | Previously matched rules |
 |                  |              | **`<label-or-var>`** | string | Label or var from a preceding rule that matched |
+
+#### PCI device locality
+
+nfd-worker publishes the `pciBusID`, `numaNode`, `pcieRoot`, `pciePath` and
+`physfn` attributes of `pci.device` only when they are listed in
+[`sources.pci.extraDeviceAttributes`](../reference/worker-configuration-reference.md#sourcespciextradeviceattributes),
+so list every attribute that your rules read. An expression such as `In` on an
+attribute that is not listed matches no device. A rule that joins a virtual
+function to its physical function through `physfn`, or a `network.device` to
+its `pci.device` through `bus_info`, compares with `pciBusID`, so list
+`pciBusID` too.
+
+All `matchExpressions` in one `matchFeatures` term are evaluated against the
+same `pci.device` instance, so a term with both `vendor` and `pcieRoot` only
+matches a single device that satisfies both. A `matchName` in the same term is
+evaluated separately across all instances, so it may match a different device.
+Separate terms may match different devices. To require a GPU and a NIC under
+the same PCIe root complex, use one [`matchAny`](#matchany) element per root
+complex:
+
+```yaml
+apiVersion: nfd.k8s-sigs.io/v1alpha1
+kind: NodeFeatureRule
+metadata:
+  name: gpu-nic-same-pcie-root
+spec:
+  rules:
+    - name: "gpu and nic under the same pcie root complex"
+      labels:
+        feature.node.kubernetes.io/gpu-nic-same-pcie-root: "true"
+      matchAny:
+        - matchFeatures:
+            - feature: pci.device
+              matchExpressions:
+                vendor: {op: In, value: ["10de"]}
+                pcieRoot: {op: In, value: ["pci0000:3a"]}
+            - feature: pci.device
+              matchExpressions:
+                vendor: {op: In, value: ["15b3"]}
+                pcieRoot: {op: In, value: ["pci0000:3a"]}
+        - matchFeatures:
+            - feature: pci.device
+              matchExpressions:
+                vendor: {op: In, value: ["10de"]}
+                pcieRoot: {op: In, value: ["pci0000:ae"]}
+            - feature: pci.device
+              matchExpressions:
+                vendor: {op: In, value: ["15b3"]}
+                pcieRoot: {op: In, value: ["pci0000:ae"]}
+```
+
+Whether `pcieRoot` and `pciePath` group a GPU with a NIC depends on the
+platform. On some systems every GPU and every NIC sits under its own PCIe root
+complex, so no two of them share a `pcieRoot` or a switch. There, `numaNode`
+groups devices by NUMA node, and the same `matchAny` pattern works with
+`numaNode` in place of `pcieRoot`.
+
+To select devices behind a given PCIe switch or port, match a prefix of
+`pciePath` with `InRegexp`. The regular expression is not anchored, so start
+it with `^`, and escape each `.` with a backslash, because an unescaped `.`
+matches any character. Write the pattern in single quotes: YAML rejects `\.`
+inside double quotes. This expression matches a GPU behind the switch whose
+upstream port is `0000:3b:00.0`:
+
+```yaml
+matchExpressions:
+  vendor: {op: In, value: ["10de"]}
+  pciePath: {op: InRegexp, value: ['^0000:3a:00\.0/0000:3b:00\.0']}
+```
+
+Match expressions cannot join two devices on an attribute value, such as a
+shared `pcieRoot` or `physfn`, without listing the values. A
+[`labelsTemplate`](#labelstemplate) can compute such a join over the matched
+instances. This rule labels the node when a GPU and a NIC share any PCIe root
+complex:
+
+```yaml
+apiVersion: nfd.k8s-sigs.io/v1alpha1
+kind: NodeFeatureRule
+metadata:
+  name: gpu-nic-any-shared-pcie-root
+spec:
+  rules:
+    - name: "gpu and nic under any shared pcie root complex"
+      labelsTemplate: |
+        {{ range $gpu := .pci.device }}{{ if eq $gpu.vendor "10de" }}{{ range $nic := $.pci.device }}{{ if and (eq $nic.vendor "15b3") (index $gpu "pcieRoot") (eq (index $gpu "pcieRoot") (index $nic "pcieRoot")) }}
+        feature.node.kubernetes.io/gpu-nic-same-pcie-root=true
+        {{ end }}{{ end }}{{ end }}{{ end }}
+      matchFeatures:
+        - feature: pci.device
+          matchExpressions:
+            vendor: {op: In, value: ["10de", "15b3"]}
+```
+
+Read attributes that some devices lack, such as `numaNode`, `pcieRoot`,
+`pciePath` and `physfn`, with `index`, which yields an empty string for a
+missing attribute. A field reference such as `{{ $gpu.physfn }}` fails the
+template with `map has no entry for key "physfn"` when a matched device has
+no `physfn`, for example a PF.
 
 #### Intel RDT flags
 
