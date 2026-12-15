@@ -23,6 +23,9 @@ import (
 
 	"github.com/klauspost/cpuid/v2"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	nfdv1alpha1 "sigs.k8s.io/node-feature-discovery/api/nfd/v1alpha1"
 )
 
 func TestCpuSource(t *testing.T) {
@@ -74,5 +77,53 @@ func TestX86_64LevelFlags(t *testing.T) {
 	}
 	for _, tc := range cases {
 		assert.Equal(t, tc.want, microarchLevelFlags(tc.level), "level %d", tc.level)
+	}
+}
+
+func TestGetLabels_DefaultCpuidLabels(t *testing.T) {
+	t.Parallel()
+
+	// nfd-worker applies the default config this way when no config file sets one.
+	s := cpuSource{}
+	s.SetConfig(s.NewConfig())
+
+	features := nfdv1alpha1.NewFeatures()
+	features.Flags[CpuidFeature] = nfdv1alpha1.NewFlagFeatures(
+		"CMPXCHG8", "FXSR", "LAHF", "SYSCALL", "X87",
+		"AVX", "AVX2", "AVX512F", "FMA3",
+		"X86_64_V1", "X86_64_V2", "X86_64_V3", "X86_64_V4")
+	s.features = features
+
+	labels, err := s.GetLabels()
+	require.NoError(t, err)
+
+	tests := []struct {
+		name    string
+		flag    string
+		labeled bool
+	}{
+		// The x86-64 psABI requires these for x86-64-v1 or x86-64-v2, so every
+		// amd64 node has them and the X86_64_V1/X86_64_V2 labels say the same.
+		{name: "psABI v1 CX8 is not labeled", flag: "CMPXCHG8", labeled: false},
+		{name: "psABI v1 FXSR is not labeled", flag: "FXSR", labeled: false},
+		{name: "psABI v1 SCE is not labeled", flag: "SYSCALL", labeled: false},
+		{name: "psABI v1 FPU is not labeled", flag: "X87", labeled: false},
+		{name: "psABI v2 LAHF-SAHF is not labeled", flag: "LAHF", labeled: false},
+		// Level flags replace the labels above; users also select on these.
+		{name: "level flag X86_64_V1 is labeled", flag: "X86_64_V1", labeled: true},
+		{name: "level flag X86_64_V2 is labeled", flag: "X86_64_V2", labeled: true},
+		{name: "level flag X86_64_V3 is labeled", flag: "X86_64_V3", labeled: true},
+		{name: "level flag X86_64_V4 is labeled", flag: "X86_64_V4", labeled: true},
+		{name: "AVX is labeled", flag: "AVX", labeled: true},
+		{name: "AVX2 is labeled", flag: "AVX2", labeled: true},
+		{name: "AVX512F is labeled", flag: "AVX512F", labeled: true},
+		{name: "FMA3 is labeled", flag: "FMA3", labeled: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, ok := labels["cpuid."+tc.flag]
+			assert.Equal(t, tc.labeled, ok, "label cpuid.%s published", tc.flag)
+		})
 	}
 }
