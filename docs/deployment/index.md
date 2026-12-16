@@ -20,3 +20,6 @@ configuration management and easy upgrades.
 
 [Using Operator](operator.md) provides deployment and configuration management via
 CRDs.
+
+[AppArmor](apparmor.md) describes the opt-in deployment that confines
+nfd-worker with a dedicated AppArmor profile.

@@ -60,6 +60,25 @@ tests:
           value:
             type: OnDelete
 
+  - it: adds the AppArmor profile from deployment/apparmor/worker-values.yaml and keeps the hardening defaults
+    template: worker.yaml
+    values:
+      - ../../../apparmor/worker-values.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.appArmorProfile
+          value:
+            type: Localhost
+            localhostProfile: nfd-worker
+      - isSubset:
+          path: spec.template.spec.containers[0].securityContext
+          content:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+
   - it: mounts /usr/src only when mountUsrSrc is set
     template: worker.yaml
     set:

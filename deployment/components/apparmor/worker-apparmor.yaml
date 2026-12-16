@@ -1,0 +1,10 @@
+# Confine nfd-worker with the nfd-worker AppArmor profile. The profile must be
+# loaded on every node the worker runs on. Only appArmorProfile is added, so the
+# rest of the security context, set by components/common, is kept. List this
+# component after components/common: the patch needs the securityContext that
+# components/common creates.
+- op: add
+  path: /spec/template/spec/containers/0/securityContext/appArmorProfile
+  value:
+    type: Localhost
+    localhostProfile: nfd-worker

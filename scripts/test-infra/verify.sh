@@ -100,6 +100,14 @@ for d in `ls deployment/overlays/* -d`; do
     kubectl kustomize $d > /dev/null
 done
 
+# Check that the apparmor overlay confines nfd-worker. A patch whose target
+# matches nothing is a no-op, so the overlay above still builds without it.
+echo "Verifying the AppArmor profile in deployment/overlays/apparmor"
+if ! kubectl kustomize deployment/overlays/apparmor | grep -q '^ *localhostProfile: nfd-worker$'; then
+    echo "deployment/overlays/apparmor does not set the nfd-worker AppArmor profile"
+    exit 1
+fi
+
 # Check that the Helm validation schema is in sync
 echo "Verifying Helm values schema"
 make helm-schema
