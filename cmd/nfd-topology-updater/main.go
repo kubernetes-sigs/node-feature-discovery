@@ -29,6 +29,7 @@ import (
 
 	topology "sigs.k8s.io/node-feature-discovery/pkg/nfd-topology-updater"
 	"sigs.k8s.io/node-feature-discovery/pkg/resourcemonitor"
+	"sigs.k8s.io/node-feature-discovery/pkg/utils"
 	"sigs.k8s.io/node-feature-discovery/pkg/utils/hostpath"
 	"sigs.k8s.io/node-feature-discovery/pkg/version"
 )
@@ -58,7 +59,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err = instance.Run(); err != nil {
+	if err = utils.RunWithSignals(instance.Run, instance.Stop); err != nil {
 		klog.ErrorS(err, "error while running")
 		os.Exit(1)
 	}
@@ -109,6 +110,7 @@ func initFlags(flagset *flag.FlagSet) (*topology.Args, *resourcemonitor.Args) {
 		"Kube config file.")
 	flagset.IntVar(&args.Port, "port", 8080,
 		"Port which metrics and healthz endpoints are served on")
+	args.TLS.AddFlags(flagset)
 	flagset.DurationVar(&resourcemonitorArgs.SleepInterval, "sleep-interval", time.Duration(60)*time.Second,
 		"Time to sleep between CR updates. zero means no CR updates on interval basis. [Default: 60s]")
 	flagset.StringVar(&resourcemonitorArgs.Namespace, "watch-namespace", "*",

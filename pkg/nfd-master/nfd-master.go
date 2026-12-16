@@ -56,6 +56,7 @@ import (
 	"sigs.k8s.io/node-feature-discovery/pkg/apis/nfd/validate"
 	nfdfeatures "sigs.k8s.io/node-feature-discovery/pkg/features"
 	"sigs.k8s.io/node-feature-discovery/pkg/utils"
+	"sigs.k8s.io/node-feature-discovery/pkg/utils/httpserver"
 	klogutils "sigs.k8s.io/node-feature-discovery/pkg/utils/klog"
 	"sigs.k8s.io/node-feature-discovery/pkg/version"
 )
@@ -120,6 +121,7 @@ type Args struct {
 	Klog                 map[string]*utils.KlogFlagVal
 	Kubeconfig           string
 	Port                 int
+	TLS                  httpserver.TLSFiles
 	Prune                bool
 	Options              string
 	EnableLeaderElection bool
@@ -141,10 +143,12 @@ type nfdMaster struct {
 	*nfdController
 
 	args           Args
+	servingCert    *httpserver.ServingCert
 	namespace      string
 	nodeName       string
 	configFilePath string
 	stop           chan struct{}
+	stopOnce       sync.Once
 	kubeconfig     *restclient.Config
 	k8sClient      k8sclient.Interface
 	nfdClient      nfdclientset.Interface
@@ -190,6 +194,12 @@ func NewNfdMaster(opts ...NfdMasterOption) (NfdMaster, error) {
 				"alphanumerics, `-`, `_` or `.`", nfd.args.Instance)
 		}
 	}
+
+	servingCert, err := nfd.args.TLS.Load()
+	if err != nil {
+		return nfd, err
+	}
+	nfd.servingCert = servingCert
 
 	if nfd.args.ConfigFile != "" {
 		nfd.configFilePath = filepath.Clean(nfd.args.ConfigFile)
@@ -318,11 +328,7 @@ func (m *nfdMaster) Run() error {
 	httpMux.HandleFunc("/healthz", m.Healthz)
 
 	// Start HTTP server
-	httpServer := http.Server{Addr: fmt.Sprintf(":%d", m.args.Port), Handler: httpMux}
-	go func() {
-		klog.InfoS("http server starting", "port", httpServer.Addr)
-		klog.InfoS("http server stopped", "exitCode", httpServer.ListenAndServe())
-	}()
+	httpServer := httpserver.Start(m.args.Port, m.servingCert, httpMux)
 	defer httpServer.Close() // nolint: errcheck
 
 	<-m.stop
@@ -409,12 +415,18 @@ func (m *nfdMaster) nfdAPIUpdateHandler() {
 	}
 }
 
-// Stop NfdMaster
+// Stop NfdMaster. Safe to call more than once and before Run() has set up the
+// nfd API controller: losing the leader lease calls Stop(), the -prune path
+// returns before the controller exists, and a signal can arrive in either case.
 func (m *nfdMaster) Stop() {
-	m.nfdController.stop()
-	m.updaterPool.stop()
+	m.stopOnce.Do(func() {
+		if m.nfdController != nil {
+			m.nfdController.stop()
+		}
+		m.updaterPool.stop()
 
-	close(m.stop)
+		close(m.stop)
+	})
 }
 
 // Prune erases all NFD related properties from the node objects of the cluster.
@@ -1466,6 +1478,7 @@ func (m *nfdMaster) startNfdApiController() error {
 		DisableNodeFeatureGroup:      !nfdfeatures.NFDFeatureGate.Enabled(nfdfeatures.NodeFeatureGroupAPI),
 		ListSize:                     m.config.InformerPageSize,
 		OnNodeFeatureDelete:          m.markPendingDelete,
+		StopCh:                       m.stop,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to initialize CRD controller: %w", err)

@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# AppArmor profile for the nfd-worker container. It allows reads of the
+# worker's own files and its read-only host mounts (of /boot, only the kernel
+# config), and the network access to reach the API server. Beyond abstractions/base it grants no writes, mount,
+# capabilities or module loading, and the worker cannot trace other processes.
+#
+# Requires AppArmor 4.0 or later userspace (Ubuntu 24.04 or later): older
+# apparmor_parser versions do not know abi/4.0 and refuse to load the profile.
+#
+# Install it on every node the worker runs on, before deploying the worker
+# with appArmorProfile {type: Localhost, localhostProfile: nfd-worker}:
+#
+#   install -m 0644 nfd-worker /etc/apparmor.d/nfd-worker
+#   apparmor_parser -r /etc/apparmor.d/nfd-worker
+#
+# apparmor.service loads the profiles in /etc/apparmor.d/ again at boot.
+
+abi <abi/4.0>,
+
+include <tunables/global>
+
+profile nfd-worker flags=(attach_disconnected,mediate_deleted) {
+  include <abstractions/base>
+
+  # API server and DNS.
+  network inet stream,
+  network inet6 stream,
+  network inet dgram,
+  network inet6 dgram,
+
+  # The container runtime stops the worker with signals.
+  signal (receive) peer=unconfined,
+  signal (receive) peer=runc,
+  signal (receive) peer=crun,
+  signal (send, receive) peer=nfd-worker,
+
+  # The worker binary.
+  /usr/bin/nfd-worker mr,
+
+  # Name resolution.
+  /etc/hosts r,
+  /etc/resolv.conf r,
+  /etc/nsswitch.conf r,
+
+  # Worker configuration (ConfigMap) and local features (features.d).
+  /etc/kubernetes/node-feature-discovery/ r,
+  /etc/kubernetes/node-feature-discovery/** r,
+
+  # Service account credentials.
+  @{run}/secrets/kubernetes.io/serviceaccount/ r,
+  @{run}/secrets/kubernetes.io/serviceaccount/** r,
+
+  # Host files mounted read-only into the container.
+  # Under /boot the worker reads only the kernel config, config-<release>
+  # (kernel feature source). Kernel and initrd images stay unreadable.
+  /host-boot/config-* r,
+  /host-etc/os-release r,
+  /host-lib/ r,
+  /host-lib/** r,
+  /host-proc/swaps r,
+  # All of /sys: the feature sources read sysfs trees that differ by
+  # architecture and hardware.
+  /host-sys/ r,
+  /host-sys/** r,
+  /host-usr/lib/ r,
+  /host-usr/lib/** r,
+  # Mounted only with the Helm value worker.mountUsrSrc; kernel config
+  # candidates under /usr/src.
+  /host-usr/src/ r,
+  /host-usr/src/** r,
+
+  # The host's securityfs is visible under /host-sys, where containerd's
+  # default profile does not cover it. The worker never reads it. {,**}
+  # covers the directory itself too, so listing it is denied as well.
+  audit deny /host-sys/kernel/security/{,**} rwklx,
+
+  # Loaded kernel modules, the kernel release and the first kernel config
+  # candidate (kernel feature source).
+  @{PROC}/modules r,
+  @{PROC}/sys/kernel/osrelease r,
+  @{PROC}/config.gz r,
+
+  # Hypervisor detection on s390x (cpu feature source).
+  @{PROC}/sysinfo r,
+
+  # Listen backlog limit, read by the Go runtime when the worker opens its
+  # health and metrics port.
+  @{PROC}/sys/net/core/somaxconn r,
+
+  # The worker's own process information.
+  owner @{PROC}/@{pid}/** r,
+
+  # Go runtime: CPU limit of the container's cgroup, for GOMAXPROCS.
+  /sys/fs/cgroup/{,**/}cpu.max r,
+}

@@ -201,6 +201,9 @@ master:
     # -- Create [RBAC](https://kubernetes.io/docs/reference/access-authn-authz/rbac/) configuration for nfd-master.
     # @section -- NFD-Master
     create: true
+    # -- Create aggregate roles that grant view access to all NFD CRDs and edit access to NodeFeatureGroup resources.
+    # @section -- NFD-Master
+    createAggregateRoles: false
   # @schema $ref: $k8s/_definitions.json#/definitions/io.k8s.api.core.v1.ResourceRequirements
   resources:
     # @schema hidden
@@ -435,10 +438,13 @@ worker:
     #        - "BMI2"
     #        - "CLMUL"
     #        - "CMOV"
+    #        - "CMPXCHG8"
     #        - "CX16"
     #        - "ERMS"
     #        - "F16C"
+    #        - "FXSR"
     #        - "HTT"
+    #        - "LAHF"
     #        - "LZCNT"
     #        - "MMX"
     #        - "MMXEXT"
@@ -455,7 +461,9 @@ worker:
     #        - "SSE4"
     #        - "SSE42"
     #        - "SSSE3"
+    #        - "SYSCALL"
     #        - "TDX_GUEST"
+    #        - "X87"
     #      attributeWhitelist:
     #  kernel:
     #    kconfigFile: "/path/to/kconfig"
@@ -1266,6 +1274,17 @@ gc:
         port: http
 
 #
+# TLS for the metrics and health endpoints
+#
+tls:
+  # -- Serve the `/metrics` and `/healthz` endpoints of every NFD component over HTTPS. The probes switch to HTTPS and the PodMonitor scrapes with the `https` scheme.
+  # @section -- TLS
+  enable: false
+  # -- Name of an existing Secret in the release namespace that holds `tls.crt` and `tls.key`, for example one written by a cert-manager Certificate. Required when `tls.enable` is true. Renewed certificates are served without restarting the pods.
+  # @section -- TLS
+  secretName: ""
+
+#
 # Prometheus configuration
 #
 prometheus:
@@ -1286,3 +1305,6 @@ prometheus:
     - worker
     - topology-updater
     - gc
+  # -- TLS settings for scraping over HTTPS, copied verbatim to `podMetricsEndpoints[].tlsConfig` of the PodMonitor. Pods are scraped by IP, so to verify the certificate set `serverName` to a DNS name in it together with `ca`, or set `insecureSkipVerify` to `true`.
+  # @section -- Prometheus
+  tlsConfig: {}

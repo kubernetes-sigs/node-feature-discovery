@@ -67,7 +67,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err = instance.Run(); err != nil {
+	if err = utils.RunWithSignals(instance.Run, instance.Stop); err != nil {
 		klog.ErrorS(err, "error while running")
 		os.Exit(1)
 	}
@@ -130,6 +130,7 @@ func initFlags(flagset *flag.FlagSet) (*master.Args, *master.ConfigOverrideArgs)
 		"Kubeconfig to use")
 	flagset.IntVar(&args.Port, "port", 8080,
 		"Port which metrics and healthz endpoints are served on")
+	args.TLS.AddFlags(flagset)
 	flagset.BoolVar(&args.Prune, "prune", false,
 		"Prune all NFD related attributes from all nodes of the cluster and exit.")
 	flagset.StringVar(&args.Options, "options", "",

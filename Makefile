@@ -69,8 +69,11 @@ OPERATOR_IMAGE_REPO ?= $(IMAGE_REGISTRY)/node-feature-discovery-operator
 OPERATOR_IMAGE_TAG_NAME ?= $(OPERATOR_VERSION)
 OPERATOR_IMAGE_TAG ?= $(OPERATOR_IMAGE_REPO):$(OPERATOR_IMAGE_TAG_NAME)
 OPERATOR_IMAGE_EXTRA_TAGS := $(foreach tag,$(IMAGE_EXTRA_TAG_NAMES),$(OPERATOR_IMAGE_REPO):$(tag))
-OPERATOR_BASE_IMAGE_DEBUG ?= debian:bookworm-slim
-OPERATOR_BASE_IMAGE_PROD ?= gcr.io/distroless/base
+# The operator binary is built with CGO_ENABLED=0 and needs no libc or
+# OpenSSL, so the prod image uses distroless/static. Both bases follow the
+# Debian release of the operand image (BASE_IMAGE_FULL).
+OPERATOR_BASE_IMAGE_DEBUG ?= debian:trixie-slim
+OPERATOR_BASE_IMAGE_PROD ?= gcr.io/distroless/static-debian13
 
 PROJECT_DIR := $(shell dirname $(abspath $(lastword $(MAKEFILE_LIST))))
 OPERATOR_GOOS ?= linux
@@ -81,7 +84,6 @@ OPERATOR_PACKAGES := ./api/operator/... ./cmd/nfd-operator/... ./internal/operat
 OPERATOR_TESTS ?= $(OPERATOR_PACKAGES)
 CRD_OPTIONS ?= "crd"
 CONTROLLER_GEN = $(PROJECT_DIR)/bin/controller-gen
-GOLANGCI_LINT = $(PROJECT_DIR)/bin/golangci-lint
 
 # Operator bundle versions must be supplied explicitly; repository tags belong
 # to the operand. For releases, set OPERATOR_VERSION and BUNDLE_VERSION.
@@ -143,7 +145,8 @@ ensure-buildx:
 
 IMAGE_BUILDX_CMD ?= DOCKER_CLI_EXPERIMENTAL=enabled docker buildx build --builder=nfd-builder --platform=${IMAGE_ALL_PLATFORMS} --progress=auto --pull
 
-IMAGE_BUILD_ARGS = --build-arg VERSION=$(VERSION) \
+IMAGE_BUILD_ARGS = -f Dockerfile.operand \
+                --build-arg VERSION=$(VERSION) \
                 --build-arg HOSTMOUNT_PREFIX=$(CONTAINER_HOSTMOUNT_PREFIX) \
                 --build-arg BUILDER_IMAGE=$(BUILDER_IMAGE) \
                 --build-arg BASE_IMAGE_FULL=$(BASE_IMAGE_FULL) \
@@ -184,10 +187,12 @@ image-all: ensure-buildx yamls
 	$(IMAGE_BUILDX_CMD) $(IMAGE_BUILD_ARGS) $(IMAGE_BUILD_ARGS_MINIMAL)
 
 # Local cross-build smoke test for the full release matrix. Does NOT push;
-# does NOT --load. Exits non-zero on the first platform that fails to build.
-# Use to reproduce CI cross-build issues locally; leaves images named
-# nfd-cross-test:<plat> in the local cache for inspection (run
-# `docker image prune` or `docker rmi nfd-cross-test:*` to clean up).
+# does NOT --load. Exits non-zero on the first platform and target that fails
+# to build. It builds both targets because the full stage runs apt-get, under
+# QEMU on a foreign platform. Use to reproduce CI cross-build issues locally;
+# leaves images named nfd-cross-test:<plat>-<target> in the local cache for
+# inspection (run `docker image prune` or `docker rmi nfd-cross-test:*` to
+# clean up).
 #
 # This recipe re-spells the docker buildx flags from IMAGE_BUILDX_CMD
 # rather than reusing the variable because IMAGE_BUILDX_CMD bakes in
@@ -197,12 +202,14 @@ image-all: ensure-buildx yamls
 # to match CI behaviour (fresh base images per smoke run).
 image-cross-test: ensure-buildx yamls
 	@for plat in $$(echo $(IMAGE_ALL_PLATFORMS) | tr , ' '); do \
-	  echo "===> $$plat"; \
-	  DOCKER_CLI_EXPERIMENTAL=enabled docker buildx build \
-	    --builder=nfd-builder --platform=$$plat --progress=auto --pull \
-	    $(IMAGE_BUILD_ARGS) --target minimal \
-	    -t nfd-cross-test:$$(echo $$plat | tr / -) . \
-	    || { echo "FAIL $$plat"; exit 1; }; \
+	  for target in full minimal; do \
+	    echo "===> $$plat $$target"; \
+	    DOCKER_CLI_EXPERIMENTAL=enabled docker buildx build \
+	      --builder=nfd-builder --platform=$$plat --progress=auto --pull \
+	      $(IMAGE_BUILD_ARGS) --target $$target \
+	      -t nfd-cross-test:$$(echo $$plat | tr / -)-$$target . \
+	      || { echo "FAIL $$plat $$target"; exit 1; }; \
+	  done; \
 	done
 
 # clean NFD labels on all nodes
@@ -330,15 +337,12 @@ site-serve-operator:
 	@mkdir -p docs/vendor/bundle
 	$(OPERATOR_SITE_BUILD_CMD) sh -c "bundle plugin install bundler-override && bundle install && jekyll serve $(JEKYLL_OPTS) -H 127.0.0.1"
 
-.PHONY: controller-gen mockgen golangci-lint kustomize
+.PHONY: controller-gen mockgen kustomize
 controller-gen:
 	@GOBIN=$(PROJECT_DIR)/bin GO111MODULE=on $(GO_CMD) install sigs.k8s.io/controller-tools/cmd/controller-gen@v0.18.0
 
 mockgen:
 	@GOBIN=$(PROJECT_DIR)/bin GO111MODULE=on $(GO_CMD) install go.uber.org/mock/mockgen@v0.6.0
-
-golangci-lint:
-	@GOBIN=$(PROJECT_DIR)/bin GO111MODULE=on $(GO_CMD) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.11.4
 
 kustomize:
 	@GOBIN=$(PROJECT_DIR)/bin GO111MODULE=on $(GO_CMD) install sigs.k8s.io/kustomize/kustomize/v5@v5.8.1
@@ -500,7 +504,8 @@ helm-push:
 
 # TODO: Remove TOOOLCHAIN_MODE variable when fixed in upstream Go toolchain. Ref: https://github.com/golang/go/issues/75031
 test:
-	GOTOOLCHAIN=${TOOOLCHAIN_MODE} $(GO_CMD) test -covermode=atomic -coverprofile=coverage.out ./api/operator/... ./cmd/... ./internal/... ./pkg/... ./source/...
+	GOTOOLCHAIN=${TOOOLCHAIN_MODE} $(GO_CMD) test -covermode=atomic -coverprofile=coverage.out \
+	    ./api/operator/... ./cmd/... ./internal/... ./pkg/... ./source/...
 	cd api/nfd && GOTOOLCHAIN=${TOOOLCHAIN_MODE} $(GO_CMD) test -covermode=atomic -coverprofile=coverage.out ./...
 
 install-crds:

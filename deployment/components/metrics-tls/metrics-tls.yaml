@@ -1,0 +1,39 @@
+# The flags go into command, which every base workload declares. Only the
+# topology-updater base declares args. An empty args list in the other bases
+# would make a re-apply of any overlay drop args set outside the overlay.
+- op: add
+  path: /spec/template/spec/containers/0/command/-
+  value: "-tls-cert-file=/etc/kubernetes/node-feature-discovery/certs/tls.crt"
+
+- op: add
+  path: /spec/template/spec/containers/0/command/-
+  value: "-tls-private-key-file=/etc/kubernetes/node-feature-discovery/certs/tls.key"
+
+- op: add
+  path: /spec/template/spec/containers/0/livenessProbe/httpGet/scheme
+  value: HTTPS
+
+- op: add
+  path: /spec/template/spec/containers/0/readinessProbe/httpGet/scheme
+  value: HTTPS
+
+# The common and topology-updater components create these lists for master,
+# worker and topology-updater, so list this component after them.
+- op: add
+  path: /spec/template/spec/containers/0/volumeMounts/-
+  value:
+    name: tls-certs
+    mountPath: "/etc/kubernetes/node-feature-discovery/certs"
+    readOnly: true
+
+- op: add
+  path: /spec/template/spec/volumes/-
+  value:
+    name: tls-certs
+    secret:
+      secretName: nfd-metrics-tls
+      items:
+      - key: tls.crt
+        path: tls.crt
+      - key: tls.key
+        path: tls.key

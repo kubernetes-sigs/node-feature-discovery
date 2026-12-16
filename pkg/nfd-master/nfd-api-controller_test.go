@@ -292,7 +292,7 @@ func TestIsNamespaceSelected(t *testing.T) {
 
 	for _, tc := range testcases {
 		labelMap, _ := metav1.LabelSelectorAsSelector(tc.nodeFeatureNamespaceSelector)
-		lister, err := newNamespaceLister(fakeCli, labelMap)
+		lister, err := newNamespaceLister(fakeCli, labelMap, nil)
 		assert.Nil(t, err)
 		c.namespaceLister = lister
 		res := c.isNamespaceSelected(tc.objectNamespace)

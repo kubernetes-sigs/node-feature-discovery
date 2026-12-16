@@ -1,0 +1,10 @@
+# Opt-in AppArmor confinement for nfd-worker. The nfd-worker profile must be
+# loaded on every node the worker runs on before installing with these values.
+# Helm merges this map into the chart's worker.securityContext, so the chart's
+# hardening defaults and any securityContext fields set in other values files
+# are kept.
+worker:
+  securityContext:
+    appArmorProfile:
+      type: Localhost
+      localhostProfile: nfd-worker

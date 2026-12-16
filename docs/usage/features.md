@@ -58,6 +58,7 @@ feature.node.kubernetes.io/<feature> = <value>
 | **`cpu-security.sgx.enabled`**      | true   | Set to 'true' if Intel SGX is enabled in BIOS (based on a non-zero sum value of SGX EPC section sizes). |
 | **`cpu-security.se.enabled`**       | true   | Set to 'true' if IBM Secure Execution for Linux (IBM Z & LinuxONE) is available and enabled (requires `/sys/firmware/uv/prot_virt_host` facility) |
 | **`cpu-security.tdx.enabled`**      | true   | Set to 'true' if Intel TDX is available on the host and has been enabled (requires `/sys/module/kvm_intel/parameters/tdx`). |
+| **`cpu-security.tdx.module_version.<component>`** | string | Version of the loaded Intel TDX module, where component is `full`, `major`, `minor`, or `revision` (requires `/sys/devices/faux/tdx_host/version`). |
 | **`cpu-security.tdx.protected`**    | true   | Set to 'true' if Intel TDX was used to start the guest node, based on the existence of the "TDX_GUEST" information as part of cpuid features. |
 | **`cpu-security.sev.enabled`**      | true   | Set to 'true' if ADM SEV is available on the host and has been enabled (requires `/sys/module/kvm_amd/parameters/sev`). |
 | **`cpu-security.sev.es.enabled`**   | true   | Set to 'true' if ADM SEV-ES is available on the host and has been enabled (requires `/sys/module/kvm_amd/parameters/sev_es`). |
@@ -123,9 +124,11 @@ configuration options for details.
 | X86_64_V1, X86_64_V2, X86_64_V3, X86_64_V4 | x86-64 microarchitecture level (v1-v4) per the x86-64 psABI spec (cumulative; a v4 CPU gets all four flags). X86_64_V1 is the x86-64 baseline that essentially every amd64 node satisfies; it is kept mainly as a "level detection succeeded" marker, adding little scheduling signal beyond kubernetes.io/arch=amd64. |
 
 By default, the following CPUID flags have been blacklisted: AVX10 (use
-AVX10_VERSION instead), BMI1, BMI2, CLMUL, CMOV, CX16, ERMS, F16C, HTT, LZCNT,
-MMX, MMXEXT, NX, POPCNT, RDRAND, RDSEED, RDTSCP, SGX, SGXLC, SSE, SSE2, SSE3,
-SSE4, SSE42, SSSE3 and TDX_GUEST. See
+AVX10_VERSION instead), BMI1, BMI2, CLMUL, CMOV, CMPXCHG8, CX16, ERMS, F16C,
+FXSR, HTT, LAHF, LZCNT, MMX, MMXEXT, NX, POPCNT, RDRAND, RDSEED, RDTSCP, SGX,
+SGXLC, SSE, SSE2, SSE3, SSE4, SSE42, SSSE3, SYSCALL, TDX_GUEST and X87. The
+x86-64 psABI requires CMPXCHG8, FXSR, SYSCALL and X87 for x86-64-v1 and LAHF
+for x86-64-v2, so select on X86_64_V1 or X86_64_V2 instead. See
 [`sources.cpu`](../reference/worker-configuration-reference.md#sourcescpu)
 configuration options to change the behavior.
 
@@ -199,6 +202,8 @@ configuration options for details.
 | ------------------------------| ----- | --------------------------------------------------------------- |
 | **`network-sriov.capable`**   | true  | [Single Root Input/Output Virtualization][sriov] (SR-IOV) enabled Network Interface Card(s) present |
 | **`network-sriov.configured`**| true  | SR-IOV virtual functions have been configured                   |
+| **`network-sriov.total_vfs`** | 254   | Total SR-IOV VF capacity aggregated across all physical NICs, counting each PCI device once |
+| **`network-sriov.num_vfs`**   | 128   | Number of configured SR-IOV VFs aggregated across all physical NICs, counting each PCI device once |
 
 ### PCI
 

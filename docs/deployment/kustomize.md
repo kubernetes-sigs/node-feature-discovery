@@ -56,6 +56,10 @@ scenarios under
   see [Topology Updater](#topologyupdater) below
 - [`prometheus`](https://github.com/kubernetes-sigs/node-feature-discovery/blob/{{site.release}}/deployment/overlays/prometheus):
   see [Metrics](#metrics) below
+- [`default-tls`](https://github.com/kubernetes-sigs/node-feature-discovery/blob/{{site.release}}/deployment/overlays/default-tls):
+  see [Metrics over HTTPS](#metrics-over-https) below
+- [`prometheus-tls`](https://github.com/kubernetes-sigs/node-feature-discovery/blob/{{site.release}}/deployment/overlays/prometheus-tls):
+  see [Metrics over HTTPS](#metrics-over-https) below
 - [`prune`](https://github.com/kubernetes-sigs/node-feature-discovery/blob/{{site.release}}/deployment/overlays/prune):
   clean up the cluster after uninstallation, see
   [Removing feature labels](uninstallation.md#removing-feature-labels)
@@ -126,6 +130,48 @@ run the following command:
 kubectl apply -k "https://github.com/kubernetes-sigs/node-feature-discovery/deployment/overlays/default?ref={{ site.release }}"
 kubectl apply -k "https://github.com/kubernetes-sigs/node-feature-discovery/deployment/overlays/prometheus?ref={{ site.release }}"
 ```
+
+### Metrics over HTTPS
+
+The `default-tls` overlay deploys the `default` overlay with the metrics and
+health endpoints served over HTTPS. Every daemon reads the certificate and key
+from the `tls.crt` and `tls.key` keys of a Secret named `nfd-metrics-tls` in
+the `node-feature-discovery` namespace. That namespace does not exist until an
+overlay creates it, so create the namespace first, then the Secret, then apply
+the overlays. The [cert-manager example](metrics.md#enabling-https-with-helm)
+creates the Secret.
+
+The `prometheus-tls` overlay makes the PodMonitor scrape every NFD daemon over
+HTTPS. Prometheus checks the certificate against `ca.crt` in the same Secret,
+and the certificate must name `nfd-metrics.node-feature-discovery.svc`.
+
+```bash
+kubectl create namespace node-feature-discovery
+# Create the nfd-metrics-tls Secret in it.
+kubectl apply -k "https://github.com/kubernetes-sigs/node-feature-discovery/deployment/overlays/default-tls?ref={{ site.release }}"
+kubectl apply -k "https://github.com/kubernetes-sigs/node-feature-discovery/deployment/overlays/prometheus-tls?ref={{ site.release }}"
+```
+
+To serve another overlay over HTTPS, create your own overlay that builds on it
+and adds the `metrics-tls` component. For example, in a clone of the
+repository:
+
+```yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: node-feature-discovery
+
+resources:
+- ../master-worker-topologyupdater
+
+components:
+- ../../components/metrics-tls
+```
+
+If your overlay lists the `metrics-tls` component together with the `common`
+or `topology-updater` components, list `metrics-tls` last. Those components
+create the volume lists that `metrics-tls` appends to.
 
 ## Uninstallation
 
