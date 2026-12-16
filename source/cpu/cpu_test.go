@@ -48,6 +48,7 @@ func TestDiscoverTopology(t *testing.T) {
 	cases := []struct {
 		name        string
 		extra       map[string]string
+		dirs        []string
 		onlyOffline bool
 		want        map[string]string
 	}{
@@ -64,6 +65,11 @@ func TestDiscoverTopology(t *testing.T) {
 				"cpu3/topology/thread_siblings_list": "3\n",
 			},
 			want: complete,
+		},
+		{
+			name:  "offline CPU with topology read error",
+			extra: map[string]string{"cpu3/online": "0\n"},
+			dirs:  []string{"cpu3/topology/thread_siblings_list"},
 		},
 		{
 			name:  "online CPU without topology",
@@ -103,6 +109,11 @@ func TestDiscoverTopology(t *testing.T) {
 					t.Fatal(err)
 				}
 				if err := os.WriteFile(path, []byte(contents), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, dir := range tc.dirs {
+				if err := os.MkdirAll(hostpath.SysfsDir.Path("bus/cpu/devices", dir), 0755); err != nil {
 					t.Fatal(err)
 				}
 			}
