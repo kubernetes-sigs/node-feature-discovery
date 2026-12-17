@@ -1,0 +1,31 @@
+# Copies the file from the ConfigMap into features.d and removes it when the pod stops.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: feature-writer
+spec:
+  containers:
+  - name: writer
+    image: busybox:1.37
+    command:
+    - sh
+    - -c
+    - |
+      cp /src/nfd-lab /features.d/.nfd-lab
+      # nfd-worker ignores further file events for up to 1s after it reports one.
+      sleep 2
+      mv /features.d/.nfd-lab /features.d/nfd-lab
+      trap 'rm -f /features.d/nfd-lab; exit 0' TERM
+      while true; do sleep 1; done
+    volumeMounts:
+    - name: src
+      mountPath: /src
+    - name: features-d
+      mountPath: /features.d
+  volumes:
+  - name: src
+    configMap:
+      name: feature-file
+  - name: features-d
+    hostPath:
+      path: /etc/kubernetes/node-feature-discovery/features.d

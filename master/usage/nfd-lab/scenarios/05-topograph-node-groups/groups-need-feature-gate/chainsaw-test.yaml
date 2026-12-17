@@ -1,0 +1,80 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: groups-need-feature-gate
+spec:
+  description: |
+    Given NodeFeatures and NodeFeatureGroups as Topograph's nfd engine writes them, and a rule that labels the switches.
+    Then the nodes get the switch labels, but the groups get no status until nfd-master runs with the NodeFeatureGroupAPI gate.
+    Then leaf-1 lists gpu-node-1 and spine-1 lists both GPU nodes.
+  steps:
+  - name: features-and-groups
+    try:
+    - apply:
+        file: nodefeatures.yaml
+    - apply:
+        file: groups.yaml
+    - apply:
+        file: rule.yaml
+  # Control: the labels show nfd-master has read the NodeFeatures.
+  - name: nodes-labelled
+    try:
+    - assert:
+        resource:
+          apiVersion: v1
+          kind: Node
+          metadata:
+            name: gpu-node-1
+            labels:
+              feature.node.kubernetes.io/leaf-switch: leaf-1
+              feature.node.kubernetes.io/spine-switch: spine-1
+    - assert:
+        resource:
+          apiVersion: v1
+          kind: Node
+          metadata:
+            name: gpu-node-2
+            labels:
+              feature.node.kubernetes.io/leaf-switch: leaf-2
+              feature.node.kubernetes.io/spine-switch: spine-1
+  - name: groups-empty
+    try:
+    - assert:
+        resource:
+          apiVersion: nfd.k8s-sigs.io/v1alpha1
+          kind: NodeFeatureGroup
+          metadata:
+            name: topograph-fabric-tier-1-spine-1
+            namespace: node-feature-discovery
+          (status.nodes == null): true
+  - name: enable-gate
+    try:
+    - script:
+        timeout: 5m
+        content: ../../../setup/nfd.sh --set featureGates.NodeFeatureGroupAPI=true
+    cleanup:
+    - script:
+        timeout: 5m
+        content: ../../../setup/nfd.sh
+  - name: leaf-1
+    try:
+    - assert:
+        resource:
+          apiVersion: nfd.k8s-sigs.io/v1alpha1
+          kind: NodeFeatureGroup
+          metadata:
+            name: topograph-fabric-tier-0-leaf-1
+            namespace: node-feature-discovery
+          status:
+            (sort(nodes[*].name)): [gpu-node-1]
+  - name: spine-1
+    try:
+    - assert:
+        resource:
+          apiVersion: nfd.k8s-sigs.io/v1alpha1
+          kind: NodeFeatureGroup
+          metadata:
+            name: topograph-fabric-tier-1-spine-1
+            namespace: node-feature-discovery
+          status:
+            (sort(nodes[*].name)): [gpu-node-1, gpu-node-2]

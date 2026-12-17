@@ -1,0 +1,47 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: file-becomes-label
+spec:
+  description: |
+    Given a pod on the worker that writes driver-ready=true into features.d.
+    Then the worker gets the label, and loses it when the pod is deleted.
+  bindings:
+  - name: worker
+    value: (x_k8s_list($client, 'v1', 'Node', '').items[?metadata.labels.type != 'kwok' && metadata.labels."node-role.kubernetes.io/control-plane" == null] | [0].metadata.name)
+  steps:
+  - name: file
+    try:
+    - apply:
+        file: feature-file.yaml
+  # Deleted by step pod-deleted. The cleanup covers a failed run.
+  - name: writer
+    skipDelete: true
+    try:
+    - apply:
+        file: ../writer-pod.yaml
+    cleanup:
+    - delete:
+        file: ../writer-pod.yaml
+  - name: labelled
+    try:
+    - assert:
+        resource:
+          apiVersion: v1
+          kind: Node
+          metadata:
+            name: ($worker)
+            labels:
+              feature.node.kubernetes.io/driver-ready: "true"
+  - name: pod-deleted
+    try:
+    - delete:
+        file: ../writer-pod.yaml
+    - error:
+        resource:
+          apiVersion: v1
+          kind: Node
+          metadata:
+            name: ($worker)
+            labels:
+              feature.node.kubernetes.io/driver-ready: "true"

@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: feature-file
+data:
+  nfd-lab: |
+    fresh=true
+    # +expiry-time=2020-01-01T00:00:00Z
+    stale=true

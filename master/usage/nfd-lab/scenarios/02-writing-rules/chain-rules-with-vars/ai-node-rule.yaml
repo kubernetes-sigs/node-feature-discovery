@@ -1,0 +1,14 @@
+apiVersion: nfd.k8s-sigs.io/v1alpha1
+kind: NodeFeatureRule
+metadata:
+  name: nfd-lab-ai-node
+spec:
+  rules:
+  - name: "ai node"
+    labels:
+      ai-node: "true"
+    matchFeatures:
+    - feature: rule.matched
+      matchExpressions:
+        has-gpu: {op: IsTrue}
+        has-ib: {op: IsTrue}

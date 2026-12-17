@@ -1,0 +1,59 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: chain-rules-with-vars
+spec:
+  description: |
+    Given gpu-node-2 with a GPU and a NIC.
+    When the vars come from another NodeFeatureRule whose name sorts later, the ai-node rule does not see them.
+    When all three rules are in one object, gpu-node-2 gets ai-node=true.
+  steps:
+  - name: feature
+    try:
+    - apply:
+        file: ../gpu-node-2-nodefeature.yaml
+  # Deleted by step one-object. The cleanup covers a failed run.
+  - name: two-objects
+    skipDelete: true
+    try:
+    - apply:
+        file: devices-rule.yaml
+    - apply:
+        file: ai-node-rule.yaml
+    cleanup:
+    - delete:
+        file: devices-rule.yaml
+    - delete:
+        file: ai-node-rule.yaml
+  - name: settle
+    try:
+    - sleep:
+        duration: 5s
+  - name: stays-unlabelled
+    try:
+    - error:
+        resource:
+          apiVersion: v1
+          kind: Node
+          metadata:
+            name: gpu-node-2
+            labels:
+              feature.node.kubernetes.io/ai-node: "true"
+  - name: one-object
+    try:
+    - delete:
+        file: devices-rule.yaml
+    - delete:
+        file: ai-node-rule.yaml
+    - apply:
+        file: one-object-rule.yaml
+  - name: labelled
+    try:
+    - assert:
+        resource:
+          apiVersion: v1
+          kind: Node
+          metadata:
+            name: gpu-node-2
+            labels:
+              feature.node.kubernetes.io/ai-node: "true"

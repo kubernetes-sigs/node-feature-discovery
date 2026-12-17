@@ -1,0 +1,14 @@
+# No nfd.node.kubernetes.io/node-name label.
+apiVersion: nfd.k8s-sigs.io/v1alpha1
+kind: NodeFeature
+metadata:
+  name: gpu-node-2-gpu-agent
+spec:
+  features:
+    instances:
+      pci.device:
+        elements:
+        - attributes:
+            class: "0302"
+            vendor: "10de"
+            device: "2330"

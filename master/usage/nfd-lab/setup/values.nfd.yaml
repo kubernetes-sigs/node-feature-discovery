@@ -1,0 +1,3 @@
+gc:
+  # Default is 1h. Scenario 01 waits for nfd-gc.
+  interval: 30s

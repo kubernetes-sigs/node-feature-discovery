@@ -1,0 +1,40 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: feature-without-label
+spec:
+  description: |
+    Given a feature file with driver-version under +no-label, and a rule that matches it.
+    Then the worker gets the rule's label but no driver-version label.
+  bindings:
+  - name: worker
+    value: (x_k8s_list($client, 'v1', 'Node', '').items[?metadata.labels.type != 'kwok' && metadata.labels."node-role.kubernetes.io/control-plane" == null] | [0].metadata.name)
+  steps:
+  - name: file-writer-rule
+    try:
+    - apply:
+        file: feature-file.yaml
+    - apply:
+        file: ../writer-pod.yaml
+    - apply:
+        file: rule.yaml
+  # Control: the rule matched, so nfd-master has the feature.
+  - name: rule-label
+    try:
+    - assert:
+        resource:
+          apiVersion: v1
+          kind: Node
+          metadata:
+            name: ($worker)
+            labels:
+              feature.node.kubernetes.io/driver-installed: "true"
+  - name: no-feature-label
+    try:
+    - assert:
+        resource:
+          apiVersion: v1
+          kind: Node
+          metadata:
+            name: ($worker)
+            (labels."feature.node.kubernetes.io/driver-version" == null): true

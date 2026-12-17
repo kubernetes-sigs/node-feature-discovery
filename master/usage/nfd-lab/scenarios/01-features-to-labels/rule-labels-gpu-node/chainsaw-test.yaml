@@ -1,0 +1,88 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: rule-labels-gpu-node
+spec:
+  description: |
+    Given a NodeFeature saying gpu-node-1 has an NVIDIA GPU, and a pod that needs nvidia-gpu=true.
+    Then the pod is Pending until the rule is applied, then runs on gpu-node-1.
+    Deleting the rule removes the label.
+  steps:
+  - name: feature-and-pod
+    try:
+    - apply:
+        file: ../../shared/gpu-node-1-nodefeature.yaml
+    - apply:
+        file: pod.yaml
+  # nfd-master acts within seconds. Give it time, then check nothing changed.
+  - name: settle
+    try:
+    - sleep:
+        duration: 5s
+  - name: stays-pending
+    try:
+    - assert:
+        resource:
+          apiVersion: v1
+          kind: Pod
+          metadata:
+            name: needs-gpu
+          status:
+            phase: Pending
+            (conditions[?type == 'PodScheduled']):
+            - status: "False"
+              reason: Unschedulable
+    - error:
+        resource:
+          apiVersion: v1
+          kind: Node
+          metadata:
+            name: gpu-node-1
+            labels:
+              feature.node.kubernetes.io/nvidia-gpu: "true"
+  # Deleted by step rule-deleted. The cleanup covers a failed run.
+  - name: rule
+    skipDelete: true
+    try:
+    - apply:
+        file: ../nvidia-gpu-rule.yaml
+    cleanup:
+    - delete:
+        file: ../nvidia-gpu-rule.yaml
+  - name: node-labelled
+    try:
+    - assert:
+        resource:
+          apiVersion: v1
+          kind: Node
+          metadata:
+            name: gpu-node-1
+            labels:
+              feature.node.kubernetes.io/nvidia-gpu: "true"
+  - name: pod-running
+    try:
+    - assert:
+        resource:
+          apiVersion: v1
+          kind: Pod
+          metadata:
+            name: needs-gpu
+          spec:
+            nodeName: gpu-node-1
+          status:
+            phase: Running
+  - name: rule-deleted
+    try:
+    - delete:
+        ref:
+          apiVersion: nfd.k8s-sigs.io/v1alpha1
+          kind: NodeFeatureRule
+          name: nfd-lab-nvidia-gpu
+    - error:
+        resource:
+          apiVersion: v1
+          kind: Node
+          metadata:
+            name: gpu-node-1
+            labels:
+              feature.node.kubernetes.io/nvidia-gpu: "true"

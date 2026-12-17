@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: needs-gpu
+spec:
+  nodeSelector:
+    feature.node.kubernetes.io/nvidia-gpu: "true"
+  tolerations:
+  - key: kwok.x-k8s.io/node
+    operator: Exists
+    effect: NoSchedule
+  containers:
+  - name: app
+    image: registry.k8s.io/pause:3.10
