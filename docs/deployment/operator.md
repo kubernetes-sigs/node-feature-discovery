@@ -71,6 +71,52 @@ is recommended to be done via
    EOF
    ```
 
+## Worker AppArmor profile and SELinux options
+
+On nodes that confine nfd-worker with a custom AppArmor profile or SELinux
+policy, set `spec.operand.workerSecurityContext`, for example:
+
+```yaml
+spec:
+  operand:
+    workerSecurityContext:
+      appArmorProfile:
+        type: Localhost
+        localhostProfile: nfd-worker
+```
+
+Only `appArmorProfile` and `seLinuxOptions` can be set. The operator keeps
+its own worker security context (non-root, read-only root filesystem, no
+privilege escalation, all capabilities dropped, `RuntimeDefault` seccomp)
+and adds these two fields to it. The profile or policy must be loaded on
+every node the worker runs on. `appArmorProfile` needs Kubernetes 1.30 or
+later: an older API server drops the field, and nfd-worker runs without the
+profile.
+
+The operator refuses values that can turn confinement off:
+
+- AppArmor type `Unconfined`.
+- A `Localhost` AppArmor profile name that the kernel can resolve to its
+  built-in unconfined profile. The operator drops one leading `localhost/`,
+  everything from the first NUL byte and surrounding whitespace, as the
+  container runtime and the kernel do. It then refuses a prefix of
+  `unconfined` such as `u`, a name that starts with `&` or `:`, and a name
+  that contains `//&`.
+- The SELinux types `spc_t` and `unconfined_t`, and a `:` in the SELinux
+  `user`, `role` or `type`. The container runtime joins the SELinux fields
+  with `:` into one label, so a `:` there can set the fields after it.
+
+The API server accepts these values, and the operator checks them when it
+reconciles: it logs an error that names the field and does not create or
+update the nfd-worker DaemonSet until the value changes. The
+NodeFeatureDiscovery status does not show the cause and can still read
+`Available`.
+
+The list is not exhaustive. The operator cannot see which AppArmor profiles a
+node has loaded: a loaded profile in unconfined or complain mode, such as
+`runc` or `crun` on Ubuntu 26.04, passes the check and enforces nothing. RBAC
+on NodeFeatureDiscovery objects remains the security boundary.
+
 ## Uninstallation
 
 If you followed the deployment instructions above you can uninstall NFD with:

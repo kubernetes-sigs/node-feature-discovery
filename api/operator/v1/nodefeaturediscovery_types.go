@@ -113,6 +113,39 @@ type OperandSpec struct {
 
 	// WorkerPriorityClassName allows setting a specific priority class for the worker pods
 	WorkerPriorityClassName string `json:"workerPriorityClassName,omitempty"`
+
+	// WorkerSecurityContext sets the AppArmor profile and SELinux options of
+	// the nfd-worker container, for nodes that confine it with a custom
+	// AppArmor profile or SELinux policy. The operator always applies its own
+	// worker security context (non-root, read-only root filesystem, no
+	// privilege escalation, all capabilities dropped, RuntimeDefault seccomp)
+	// and adds only the fields set here; no other securityContext field can
+	// be set. The operator refuses values that can turn confinement off,
+	// listed on each field: it logs an error and does not create or update
+	// the worker DaemonSet until the value changes.
+	// +optional
+	WorkerSecurityContext *WorkerSecurityContext `json:"workerSecurityContext,omitempty"`
+}
+
+// WorkerSecurityContext holds the nfd-worker container securityContext
+// fields that a NodeFeatureDiscovery may set.
+type WorkerSecurityContext struct {
+	// AppArmorProfile is the AppArmor profile of the nfd-worker container,
+	// e.g. type Localhost with the name of a profile loaded on every node
+	// the worker runs on. It needs Kubernetes 1.30 or later. The operator
+	// refuses type Unconfined and Localhost profile names that the kernel
+	// can resolve to its built-in unconfined profile: a prefix of
+	// "unconfined" such as "u", and a name that starts with "&" or ":" or
+	// contains "//&", after one leading "localhost/" is removed. It does
+	// not detect a loaded profile in unconfined or complain mode.
+	// +optional
+	AppArmorProfile *corev1.AppArmorProfile `json:"appArmorProfile,omitempty"`
+
+	// SELinuxOptions is the SELinux context of the nfd-worker container.
+	// The operator refuses the types spc_t and unconfined_t, and a ":" in
+	// user, role or type.
+	// +optional
+	SELinuxOptions *corev1.SELinuxOptions `json:"seLinuxOptions,omitempty"`
 }
 
 // ConfigMap describes configuration options for the NFD worker
