@@ -1,0 +1,38 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: expired-features
+spec:
+  description: |
+    Given a feature file with fresh=true, then stale=true after an expiry time in the past.
+    Then the worker gets fresh but not stale.
+  bindings:
+  - name: worker
+    value: (x_k8s_list($client, 'v1', 'Node', '').items[?metadata.labels.type != 'kwok' && metadata.labels."node-role.kubernetes.io/control-plane" == null] | [0].metadata.name)
+  steps:
+  - name: file-and-writer
+    try:
+    - apply:
+        file: feature-file.yaml
+    - apply:
+        file: ../writer-pod.yaml
+  # Control: fresh is in the same file, so the file has been read.
+  - name: fresh-label
+    try:
+    - assert:
+        resource:
+          apiVersion: v1
+          kind: Node
+          metadata:
+            name: ($worker)
+            labels:
+              feature.node.kubernetes.io/fresh: "true"
+  - name: no-stale-label
+    try:
+    - assert:
+        resource:
+          apiVersion: v1
+          kind: Node
+          metadata:
+            name: ($worker)
+            (labels."feature.node.kubernetes.io/stale" == null): true

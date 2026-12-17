@@ -1,0 +1,55 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: nodefeature-without-node-name
+spec:
+  description: |
+    Given the rule, a NodeFeature for gpu-node-1, and one without the node-name label.
+    Then gpu-node-1 gets the label, gpu-node-2 does not, and nfd-gc deletes the unnamed NodeFeature.
+  steps:
+  - name: rule
+    try:
+    - apply:
+        file: ../nvidia-gpu-rule.yaml
+  # Deleted by nfd-gc. The cleanup covers a failed run.
+  - name: feature-without-node-name
+    skipDelete: true
+    try:
+    - apply:
+        file: nodefeature.yaml
+    cleanup:
+    - delete:
+        file: nodefeature.yaml
+  - name: feature-for-gpu-node-1
+    try:
+    - apply:
+        file: ../../shared/gpu-node-1-nodefeature.yaml
+  # Control: once gpu-node-1 is labelled, nfd-master has seen both NodeFeatures.
+  - name: gpu-node-1-labelled
+    try:
+    - assert:
+        resource:
+          apiVersion: v1
+          kind: Node
+          metadata:
+            name: gpu-node-1
+            labels:
+              feature.node.kubernetes.io/nvidia-gpu: "true"
+  - name: gpu-node-2-not-labelled
+    try:
+    - error:
+        resource:
+          apiVersion: v1
+          kind: Node
+          metadata:
+            name: gpu-node-2
+            labels:
+              feature.node.kubernetes.io/nvidia-gpu: "true"
+  - name: deleted-by-gc
+    try:
+    - error:
+        resource:
+          apiVersion: nfd.k8s-sigs.io/v1alpha1
+          kind: NodeFeature
+          metadata:
+            name: gpu-node-2-gpu-agent

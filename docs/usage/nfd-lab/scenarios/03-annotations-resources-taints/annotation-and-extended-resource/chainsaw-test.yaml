@@ -1,0 +1,55 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: annotation-and-extended-resource
+spec:
+  description: |
+    Given gpu-node-1 with an H100, a rule that annotates H100 nodes and gives nfd-worker nodes 4 dongles, and a pod that needs 1 dongle.
+    Then gpu-node-1 has the annotation, the worker has 4 dongles, and the pod runs on the worker.
+  bindings:
+  - name: worker
+    value: (x_k8s_list($client, 'v1', 'Node', '').items[?metadata.labels.type != 'kwok' && metadata.labels."node-role.kubernetes.io/control-plane" == null] | [0].metadata.name)
+  steps:
+  - name: feature-rule-pod
+    try:
+    - apply:
+        file: ../../shared/gpu-node-1-nodefeature.yaml
+    - apply:
+        file: rule.yaml
+    - apply:
+        file: pod.yaml
+  - name: gpu-node-1-annotated
+    try:
+    - assert:
+        resource:
+          apiVersion: v1
+          kind: Node
+          metadata:
+            name: gpu-node-1
+            annotations:
+              feature.node.kubernetes.io/gpu-model: H100 SXM5 80GB
+  - name: worker-has-dongles
+    try:
+    - assert:
+        resource:
+          apiVersion: v1
+          kind: Node
+          metadata:
+            name: ($worker)
+          status:
+            capacity:
+              feature.node.kubernetes.io/dongle: "4"
+            allocatable:
+              feature.node.kubernetes.io/dongle: "4"
+  - name: pod-running
+    try:
+    - assert:
+        resource:
+          apiVersion: v1
+          kind: Pod
+          metadata:
+            name: needs-dongle
+          spec:
+            nodeName: ($worker)
+          status:
+            phase: Running

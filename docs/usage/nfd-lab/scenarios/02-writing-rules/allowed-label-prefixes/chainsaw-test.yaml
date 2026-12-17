@@ -1,0 +1,36 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: allowed-label-prefixes
+spec:
+  description: |
+    Given a rule with an example.com label and an example.kubernetes.io label.
+    Then gpu-node-2 gets the example.com label only.
+  steps:
+  - name: feature-and-rule
+    try:
+    - apply:
+        file: ../gpu-node-2-nodefeature.yaml
+    - apply:
+        file: rule.yaml
+  # Control: once example.com/gpu is set, nfd-master has processed the rule.
+  - name: vendor-label
+    try:
+    - assert:
+        resource:
+          apiVersion: v1
+          kind: Node
+          metadata:
+            name: gpu-node-2
+            labels:
+              example.com/gpu: "true"
+  - name: no-kubernetes-io-label
+    try:
+    - error:
+        resource:
+          apiVersion: v1
+          kind: Node
+          metadata:
+            name: gpu-node-2
+            labels:
+              example.kubernetes.io/gpu: "true"
