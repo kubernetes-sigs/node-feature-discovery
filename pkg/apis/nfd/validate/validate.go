@@ -245,9 +245,18 @@ func ExtendedResource(key, value string) error {
 	}
 
 	// Validate extended resource value
-	_, err := k8sQuantity.ParseQuantity(value)
+	quantity, err := k8sQuantity.ParseQuantity(value)
 	if err != nil {
 		return fmt.Errorf("invalid value %q: %w", value, err)
+	}
+	// The API server rejects the whole node status patch if a capacity is
+	// negative, or if it is fractional and the resource name does not contain
+	// "kubernetes.io/".
+	if quantity.Sign() < 0 {
+		return fmt.Errorf("invalid value %q: must be greater than or equal to 0", value)
+	}
+	if !strings.Contains(key, corev1.ResourceDefaultNamespacePrefix) && quantity.MilliValue()%1000 != 0 {
+		return fmt.Errorf("invalid value %q: must be an integer", value)
 	}
 
 	return nil
