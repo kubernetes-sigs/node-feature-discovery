@@ -111,8 +111,10 @@ The values file only sets `worker.securityContext.appArmorProfile`. Helm merges
 it into the chart's `worker.securityContext`, so the chart's hardening defaults
 and any security context fields from your other values files are kept.
 
-Deployments managed by the [NFD operator](operator.md) cannot opt in yet: the
-operator sets the worker security context itself.
+Deployments managed by the [NFD operator](operator.md) opt in through the
+NodeFeatureDiscovery object instead: set `spec.operand.workerSecurityContext`
+as described in
+[Worker AppArmor profile and SELinux options](operator.md#worker-apparmor-profile-and-selinux-options).
 
 ## Verify
 
