@@ -469,7 +469,6 @@ spec:
 			}
 			Expect(readOnly).To(HaveKeyWithValue(mountPath, true))
 		},
-		Entry("source.d", "/etc/kubernetes/node-feature-discovery/source.d"),
 		Entry("features.d", "/etc/kubernetes/node-feature-discovery/features.d"),
 	)
 })

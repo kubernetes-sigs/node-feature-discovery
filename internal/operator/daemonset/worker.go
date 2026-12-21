@@ -170,11 +170,6 @@ func getWorkerVolumeMounts() *[]corev1.VolumeMount {
 			MountPath: "/etc/kubernetes/node-feature-discovery",
 		},
 		{
-			Name:      "nfd-hooks",
-			MountPath: "/etc/kubernetes/node-feature-discovery/source.d",
-			ReadOnly:  true,
-		},
-		{
 			Name:      "nfd-features",
 			MountPath: "/etc/kubernetes/node-feature-discovery/features.d",
 			ReadOnly:  true,
@@ -222,14 +217,6 @@ func getWorkerVolumes() []corev1.Volume {
 			VolumeSource: corev1.VolumeSource{
 				HostPath: &corev1.HostPathVolumeSource{
 					Path: "/sys",
-				},
-			},
-		},
-		{
-			Name: "nfd-hooks",
-			VolumeSource: corev1.VolumeSource{
-				HostPath: &corev1.HostPathVolumeSource{
-					Path: "/etc/kubernetes/node-feature-discovery/source.d",
 				},
 			},
 		},
