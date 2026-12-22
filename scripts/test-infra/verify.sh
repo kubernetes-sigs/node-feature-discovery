@@ -44,10 +44,10 @@ echo "Running golangci-lint"
 make ci-lint
 
 echo "Running Helm lint"
-make helm-lint
+make helm-lint helm-lint-operator
 
 echo "Running Helm unit tests"
-make helm-unittest
+make helm-unittest helm-unittest-operator
 
 echo "Running logcheck"
 logcheck -config "${this_dir}/logcheck.conf" ./cmd/... ./internal/... ./pkg/...  ./source/...
@@ -110,16 +110,16 @@ fi
 
 # Check that the Helm validation schema is in sync
 echo "Verifying Helm values schema"
-make helm-schema
+make helm-schema helm-schema-operator
 if ! git diff --quiet; then
-    echo "Helm validation schema is not in sync. Run 'make helm-generate' to update"
+    echo "Helm validation schema is not in sync. Run 'make helm-generate helm-generate-operator' to update"
     exit 1
 fi
 
 # Check that the Helm README is in sync
 echo "Verifying Helm README"
-make helm-docs
+make helm-docs helm-docs-operator
 if ! git diff --quiet; then
-    echo "Helm README is not in sync. Run 'make helm-generate' to update"
+    echo "Helm README is not in sync. Run 'make helm-generate helm-generate-operator' to update"
     exit 1
 fi

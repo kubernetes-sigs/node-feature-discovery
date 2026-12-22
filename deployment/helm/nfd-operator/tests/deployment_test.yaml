@@ -1,0 +1,36 @@
+suite: nfd-operator
+templates:
+  - deployment.yaml
+chart:
+  version: 0.0.0-test
+  appVersion: v0.0.0-test
+tests:
+  - it: defaults the operator image tag to the chart appVersion
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: gcr.io/k8s-staging-nfd/node-feature-discovery-operator:v0.0.0-test
+
+  - it: uses the configured operator image
+    set:
+      image:
+        repository: registry.example.com/nfd-operator
+        tag: v1.2.3
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/nfd-operator:v1.2.3
+
+  - it: accepts numeric image tags
+    set:
+      image.tag: 123
+      nfd.image.tag: 456
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: gcr.io/k8s-staging-nfd/node-feature-discovery-operator:123
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NODE_FEATURE_DISCOVERY_IMAGE
+            value: registry.k8s.io/nfd/node-feature-discovery:456

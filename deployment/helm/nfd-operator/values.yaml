@@ -19,4 +19,5 @@ enableNodeFeatureApi: false
 nfd:
   image:
     repository: registry.k8s.io/nfd/node-feature-discovery
+    # @schema type: [string, number, boolean, null]
     tag: v0.19.0

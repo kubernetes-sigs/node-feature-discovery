@@ -40,6 +40,7 @@ endif
 
 CHART_VERSION ?= $(shell echo $(VERSION) | cut -c2-)
 CHART_EXTRA_VERSIONS ?=
+OPERATOR_HELM_CHART_DIR := deployment/helm/nfd-operator
 # helm-unittest v1.1.0 and later need Helm v3.18.0 or later
 HELM_UNITTEST_VERSION ?= v1.2.1
 
@@ -484,10 +485,13 @@ helm-docs:
 helm-lint:
 	helm lint --strict deployment/helm/node-feature-discovery/
 
-.PHONY: helm-unittest
-helm-unittest:
+.PHONY: install-helm-unittest
+install-helm-unittest:
 	@helm plugin list | grep -q '^unittest[[:space:]]' || \
 	    helm plugin install https://github.com/helm-unittest/helm-unittest --version $(HELM_UNITTEST_VERSION)
+
+.PHONY: helm-unittest
+helm-unittest: install-helm-unittest
 	helm unittest deployment/helm/node-feature-discovery/
 
 helm-push:
@@ -501,6 +505,33 @@ helm-push:
 	    ${IMAGE_REGISTRY}/charts/node-feature-discovery:artifacthub.io \
 	    --config /dev/null:application/vnd.cncf.artifacthub.config.v1+yaml \
 	    artifacthub-repo.yml:application/vnd.cncf.artifacthub.repository-metadata.layer.v1.yaml
+
+.PHONY: helm-generate-operator helm-schema-operator helm-docs-operator
+.PHONY: helm-lint-operator helm-unittest-operator helm-push-operator
+helm-generate-operator: helm-schema-operator helm-docs-operator
+	$(MAKE) helm-lint-operator
+
+helm-schema-operator:
+	cd $(OPERATOR_HELM_CHART_DIR) && \
+	go tool helm-values-schema-json
+
+helm-docs-operator:
+	cd $(OPERATOR_HELM_CHART_DIR) && \
+	go tool helm-docs --sort-values-order file
+
+helm-lint-operator:
+	helm lint --strict $(OPERATOR_HELM_CHART_DIR)
+
+helm-unittest-operator: install-helm-unittest
+	helm unittest $(OPERATOR_HELM_CHART_DIR)
+
+helm-push-operator:
+	set -e; \
+	for version in $(CHART_VERSION) $(CHART_EXTRA_VERSIONS); do \
+	    helm package "$(OPERATOR_HELM_CHART_DIR)" \
+	        --version "$$version" --app-version "$(OPERATOR_IMAGE_TAG_NAME)"; \
+	    helm push "nfd-operator-$$version.tgz" "oci://$(IMAGE_REGISTRY)/charts"; \
+	done
 
 # TODO: Remove TOOOLCHAIN_MODE variable when fixed in upstream Go toolchain. Ref: https://github.com/golang/go/issues/75031
 test:
