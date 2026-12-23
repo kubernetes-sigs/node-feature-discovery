@@ -120,15 +120,23 @@ type OperandSpec struct {
 	// worker security context (non-root, read-only root filesystem, no
 	// privilege escalation, all capabilities dropped, RuntimeDefault seccomp)
 	// and adds only the fields set here; no other securityContext field can
-	// be set. The operator refuses values that can turn confinement off,
-	// listed on each field: it logs an error and does not create or update
-	// the worker DaemonSet until the value changes.
+	// be set. Values that can turn confinement off, listed on each
+	// field, are rejected by API admission validation. The operator
+	// also checks these values during reconciliation: it logs an error
+	// and does not create or update the worker DaemonSet until the
+	// value changes.
 	// +optional
 	WorkerSecurityContext *WorkerSecurityContext `json:"workerSecurityContext,omitempty"`
 }
 
 // WorkerSecurityContext holds the nfd-worker container securityContext
 // fields that a NodeFeatureDiscovery may set.
+// +kubebuilder:validation:XValidation:rule="!has(self.appArmorProfile) || self.appArmorProfile.type != 'Unconfined'",message="AppArmor type Unconfined is not allowed",fieldPath=".appArmorProfile.type"
+// +kubebuilder:validation:XValidation:rule="!has(self.seLinuxOptions) || !has(self.seLinuxOptions.type) || !(self.seLinuxOptions.type in ['spc_t', 'unconfined_t'])",message="Unconfined SELinux types are not allowed",fieldPath=".seLinuxOptions.type"
+// +kubebuilder:validation:XValidation:rule="!has(self.seLinuxOptions) || !has(self.seLinuxOptions.user) || !self.seLinuxOptions.user.contains(':')",message="SELinux user must not contain a colon",fieldPath=".seLinuxOptions.user"
+// +kubebuilder:validation:XValidation:rule="!has(self.seLinuxOptions) || !has(self.seLinuxOptions.role) || !self.seLinuxOptions.role.contains(':')",message="SELinux role must not contain a colon",fieldPath=".seLinuxOptions.role"
+// +kubebuilder:validation:XValidation:rule="!has(self.seLinuxOptions) || !has(self.seLinuxOptions.type) || !self.seLinuxOptions.type.contains(':')",message="SELinux type must not contain a colon",fieldPath=".seLinuxOptions.type"
+// +kubebuilder:validation:XValidation:rule="!has(self.appArmorProfile) || !has(self.appArmorProfile.localhostProfile) || [(self.appArmorProfile.localhostProfile.startsWith('localhost/') ? self.appArmorProfile.localhostProfile.substring(10) : self.appArmorProfile.localhostProfile).split('\\u0000', 2)[0].trim()].all(profile, !'unconfined'.startsWith(profile) && !profile.startsWith('&') && !profile.startsWith(':') && !profile.contains('//&'))",message="AppArmor localhost profile must not disable confinement",fieldPath=".appArmorProfile.localhostProfile"
 type WorkerSecurityContext struct {
 	// AppArmorProfile is the AppArmor profile of the nfd-worker container,
 	// e.g. type Localhost with the name of a profile loaded on every node

@@ -106,11 +106,10 @@ The operator refuses values that can turn confinement off:
   `user`, `role` or `type`. The container runtime joins the SELinux fields
   with `:` into one label, so a `:` there can set the fields after it.
 
-The API server accepts these values, and the operator checks them when it
-reconciles: it logs an error that names the field and does not create or
-update the nfd-worker DaemonSet until the value changes. The
-NodeFeatureDiscovery status does not show the cause and can still read
-`Available`.
+CEL validation rules in the NodeFeatureDiscovery CRD reject these values
+at API admission. The operator also retains its reconciliation-time checks
+as a second line of defense: it logs an error that names the field and
+does not create or update the nfd-worker DaemonSet until the value changes.
 
 The list is not exhaustive. The operator cannot see which AppArmor profiles a
 node has loaded: a loaded profile in unconfined or complain mode, such as
