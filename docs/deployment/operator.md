@@ -71,6 +71,14 @@ is recommended to be done via
    EOF
    ```
 
+The operator runs one NodeFeatureDiscovery object per namespace. A second one
+deploys nothing, and its status reports `Degraded` with reason
+`OwnedByOtherInstance`. Once the active one is gone, the second one takes over
+and deploys its own components. The operator does not take over or delete
+components that it does not control, such as an `nfd-master` Deployment
+installed with [Kustomize](kustomize.md) in the same namespace. While one is in
+the way, the status reports `Degraded` with the same reason.
+
 ## Worker AppArmor profile and SELinux options
 
 On nodes that confine nfd-worker with a custom AppArmor profile or SELinux
