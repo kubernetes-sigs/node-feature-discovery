@@ -639,30 +639,30 @@ var _ = Describe("finalizeComponents", func() {
 		deleteGCDeploymentError bool) {
 
 		if deleteWorkerDSError {
-			mockDS.EXPECT().DeleteDaemonSet(ctx, namespace, "nfd-worker").Return(fmt.Errorf("some error"))
+			mockDS.EXPECT().DeleteDaemonSet(ctx, &nfdCR, "nfd-worker").Return(fmt.Errorf("some error"))
 			goto executeTestFunction
 		}
-		mockDS.EXPECT().DeleteDaemonSet(ctx, namespace, "nfd-worker").Return(nil)
+		mockDS.EXPECT().DeleteDaemonSet(ctx, &nfdCR, "nfd-worker").Return(nil)
 		if deleteWorkerCMError {
-			mockCM.EXPECT().DeleteConfigMap(ctx, namespace, "nfd-worker").Return(fmt.Errorf("some error"))
+			mockCM.EXPECT().DeleteConfigMap(ctx, &nfdCR, "nfd-worker").Return(fmt.Errorf("some error"))
 			goto executeTestFunction
 		}
-		mockCM.EXPECT().DeleteConfigMap(ctx, namespace, "nfd-worker").Return(nil)
+		mockCM.EXPECT().DeleteConfigMap(ctx, &nfdCR, "nfd-worker").Return(nil)
 		if deleteTopologyDSError {
-			mockDS.EXPECT().DeleteDaemonSet(ctx, namespace, "nfd-topology-updater").Return(fmt.Errorf("some error"))
+			mockDS.EXPECT().DeleteDaemonSet(ctx, &nfdCR, "nfd-topology-updater").Return(fmt.Errorf("some error"))
 			goto executeTestFunction
 		}
-		mockDS.EXPECT().DeleteDaemonSet(ctx, namespace, "nfd-topology-updater").Return(nil)
+		mockDS.EXPECT().DeleteDaemonSet(ctx, &nfdCR, "nfd-topology-updater").Return(nil)
 		if deleteMasterDeploymentError {
-			mockDeployment.EXPECT().DeleteDeployment(ctx, namespace, "nfd-master").Return(fmt.Errorf("some error"))
+			mockDeployment.EXPECT().DeleteDeployment(ctx, &nfdCR, "nfd-master").Return(fmt.Errorf("some error"))
 			goto executeTestFunction
 		}
-		mockDeployment.EXPECT().DeleteDeployment(ctx, namespace, "nfd-master").Return(nil)
+		mockDeployment.EXPECT().DeleteDeployment(ctx, &nfdCR, "nfd-master").Return(nil)
 		if deleteGCDeploymentError {
-			mockDeployment.EXPECT().DeleteDeployment(ctx, namespace, "nfd-gc").Return(fmt.Errorf("some error"))
+			mockDeployment.EXPECT().DeleteDeployment(ctx, &nfdCR, "nfd-gc").Return(fmt.Errorf("some error"))
 			goto executeTestFunction
 		}
-		mockDeployment.EXPECT().DeleteDeployment(ctx, namespace, "nfd-gc").Return(nil)
+		mockDeployment.EXPECT().DeleteDeployment(ctx, &nfdCR, "nfd-gc").Return(nil)
 
 	executeTestFunction:
 

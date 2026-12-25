@@ -43,17 +43,17 @@ func (m *MockDeploymentAPI) EXPECT() *MockDeploymentAPIMockRecorder {
 }
 
 // DeleteDeployment mocks base method.
-func (m *MockDeploymentAPI) DeleteDeployment(ctx context.Context, namespace, name string) error {
+func (m *MockDeploymentAPI) DeleteDeployment(ctx context.Context, nfdInstance *v10.NodeFeatureDiscovery, name string) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "DeleteDeployment", ctx, namespace, name)
+	ret := m.ctrl.Call(m, "DeleteDeployment", ctx, nfdInstance, name)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // DeleteDeployment indicates an expected call of DeleteDeployment.
-func (mr *MockDeploymentAPIMockRecorder) DeleteDeployment(ctx, namespace, name any) *gomock.Call {
+func (mr *MockDeploymentAPIMockRecorder) DeleteDeployment(ctx, nfdInstance, name any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteDeployment", reflect.TypeOf((*MockDeploymentAPI)(nil).DeleteDeployment), ctx, namespace, name)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteDeployment", reflect.TypeOf((*MockDeploymentAPI)(nil).DeleteDeployment), ctx, nfdInstance, name)
 }
 
 // GetDeployment mocks base method.

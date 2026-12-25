@@ -43,17 +43,17 @@ func (m *MockConfigMapAPI) EXPECT() *MockConfigMapAPIMockRecorder {
 }
 
 // DeleteConfigMap mocks base method.
-func (m *MockConfigMapAPI) DeleteConfigMap(ctx context.Context, namespace, name string) error {
+func (m *MockConfigMapAPI) DeleteConfigMap(ctx context.Context, nfdInstance *v10.NodeFeatureDiscovery, name string) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "DeleteConfigMap", ctx, namespace, name)
+	ret := m.ctrl.Call(m, "DeleteConfigMap", ctx, nfdInstance, name)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // DeleteConfigMap indicates an expected call of DeleteConfigMap.
-func (mr *MockConfigMapAPIMockRecorder) DeleteConfigMap(ctx, namespace, name any) *gomock.Call {
+func (mr *MockConfigMapAPIMockRecorder) DeleteConfigMap(ctx, nfdInstance, name any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteConfigMap", reflect.TypeOf((*MockConfigMapAPI)(nil).DeleteConfigMap), ctx, namespace, name)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteConfigMap", reflect.TypeOf((*MockConfigMapAPI)(nil).DeleteConfigMap), ctx, nfdInstance, name)
 }
 
 // SetWorkerConfigMapAsDesired mocks base method.

@@ -198,28 +198,28 @@ func newNodeFeatureDiscoveryHelperAPI(client client.Client, deploymentAPI deploy
 }
 
 func (nfdh *nodeFeatureDiscoveryHelper) finalizeComponents(ctx context.Context, nfdInstance *nfdv1.NodeFeatureDiscovery) error {
-	err := nfdh.daemonsetAPI.DeleteDaemonSet(ctx, nfdInstance.Namespace, "nfd-worker")
+	err := nfdh.daemonsetAPI.DeleteDaemonSet(ctx, nfdInstance, "nfd-worker")
 	if err != nil {
 		return fmt.Errorf("failed to delete worker daemonset: %w", err)
 	}
 
-	err = nfdh.configmapAPI.DeleteConfigMap(ctx, nfdInstance.Namespace, "nfd-worker")
+	err = nfdh.configmapAPI.DeleteConfigMap(ctx, nfdInstance, "nfd-worker")
 	if err != nil {
 		return fmt.Errorf("failed to delete worker config map: %w", err)
 	}
 
 	if nfdInstance.Spec.TopologyUpdater {
-		err = nfdh.daemonsetAPI.DeleteDaemonSet(ctx, nfdInstance.Namespace, "nfd-topology-updater")
+		err = nfdh.daemonsetAPI.DeleteDaemonSet(ctx, nfdInstance, "nfd-topology-updater")
 		if err != nil {
 			return fmt.Errorf("failed to delete topology-updater daemonset: %w", err)
 		}
 	}
-	err = nfdh.deploymentAPI.DeleteDeployment(ctx, nfdInstance.Namespace, "nfd-master")
+	err = nfdh.deploymentAPI.DeleteDeployment(ctx, nfdInstance, "nfd-master")
 	if err != nil {
 		return fmt.Errorf("failed to delete master deployment: %w", err)
 	}
 
-	return nfdh.deploymentAPI.DeleteDeployment(ctx, nfdInstance.Namespace, "nfd-gc")
+	return nfdh.deploymentAPI.DeleteDeployment(ctx, nfdInstance, "nfd-gc")
 }
 
 func (nfdh *nodeFeatureDiscoveryHelper) hasFinalizer(nfdInstance *nfdv1.NodeFeatureDiscovery) bool {

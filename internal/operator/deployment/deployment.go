@@ -44,7 +44,7 @@ const (
 type DeploymentAPI interface {
 	SetMasterDeploymentAsDesired(nfdInstance *nfdv1.NodeFeatureDiscovery, masterDep *v1.Deployment) error
 	SetGCDeploymentAsDesired(nfdInstance *nfdv1.NodeFeatureDiscovery, gcDep *v1.Deployment) error
-	DeleteDeployment(ctx context.Context, namespace, name string) error
+	DeleteDeployment(ctx context.Context, nfdInstance *nfdv1.NodeFeatureDiscovery, name string) error
 	GetDeployment(ctx context.Context, namespace, name string) (*v1.Deployment, error)
 }
 
@@ -138,16 +138,16 @@ func (d *deployment) SetGCDeploymentAsDesired(nfdInstance *nfdv1.NodeFeatureDisc
 	return controllerutil.SetControllerReference(nfdInstance, gcDep, d.scheme)
 }
 
-func (d *deployment) DeleteDeployment(ctx context.Context, namespace, name string) error {
-	dep := v1.Deployment{
-		ObjectMeta: metav1.ObjectMeta{
-			Namespace: namespace,
-			Name:      name,
-		},
+// DeleteDeployment deletes the deployment if nfdInstance controls it. The
+// preconditions bind the request to the object that was checked: if it changed
+// or was replaced since, the call deletes nothing and returns a conflict error.
+func (d *deployment) DeleteDeployment(ctx context.Context, nfdInstance *nfdv1.NodeFeatureDiscovery, name string) error {
+	dep, err := d.GetDeployment(ctx, nfdInstance.Namespace, name)
+	if err == nil && metav1.IsControlledBy(dep, nfdInstance) {
+		err = d.client.Delete(ctx, dep, client.Preconditions{UID: &dep.UID, ResourceVersion: &dep.ResourceVersion})
 	}
-	err := d.client.Delete(ctx, &dep)
-	if err != nil && client.IgnoreNotFound(err) != nil {
-		return fmt.Errorf("failed to delete deployment %s/%s: %w", namespace, name, err)
+	if client.IgnoreNotFound(err) != nil {
+		return fmt.Errorf("failed to delete deployment %s/%s: %w", nfdInstance.Namespace, name, err)
 	}
 	return nil
 }
