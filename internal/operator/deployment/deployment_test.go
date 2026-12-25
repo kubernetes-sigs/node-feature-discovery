@@ -29,6 +29,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
 	ctrlclient "sigs.k8s.io/controller-runtime/pkg/client"
 	nfdv1 "sigs.k8s.io/node-feature-discovery/api/operator/v1"
 	"sigs.k8s.io/node-feature-discovery/internal/operator/client"
@@ -198,32 +199,75 @@ var _ = Describe("DeleteDeployment", func() {
 	ctx := context.Background()
 	name := "dep-name"
 	namespace := "dep-namespace"
-	expectedDep := &appsv1.Deployment{
-		ObjectMeta: metav1.ObjectMeta{
-			Namespace: namespace,
-			Name:      name,
-		},
+	nfdCR := &nfdv1.NodeFeatureDiscovery{
+		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: "nfd", UID: "nfd-uid"},
 	}
+	owner := func(uid types.UID, controller bool) metav1.OwnerReference {
+		return metav1.OwnerReference{Kind: "NodeFeatureDiscovery", Name: "nfd", UID: uid, Controller: &controller}
+	}
+	// existing makes the client return a deployment with these owners.
+	existing := func(owners ...metav1.OwnerReference) *appsv1.Deployment {
+		dep := &appsv1.Deployment{
+			ObjectMeta: metav1.ObjectMeta{
+				Namespace:       namespace,
+				Name:            name,
+				UID:             "dep-uid",
+				ResourceVersion: "42",
+				OwnerReferences: owners,
+			},
+		}
+		clnt.EXPECT().Get(ctx, ctrlclient.ObjectKey{Namespace: namespace, Name: name}, gomock.Any()).DoAndReturn(
+			func(_ interface{}, _ interface{}, obj *appsv1.Deployment, _ ...ctrlclient.GetOption) error {
+				dep.DeepCopyInto(obj)
+				return nil
+			},
+		)
+		return dep
+	}
+	uid, resourceVersion := types.UID("dep-uid"), "42"
+	preconditions := ctrlclient.Preconditions{UID: &uid, ResourceVersion: &resourceVersion}
 
-	It("failure to delete deployment from the cluster", func() {
-		clnt.EXPECT().Delete(ctx, expectedDep).Return(fmt.Errorf("some error"))
+	It("deletes a deployment that the NFD CR controls, bound to its UID and resource version", func() {
+		clnt.EXPECT().Delete(ctx, existing(owner("nfd-uid", true)), preconditions).Return(nil)
 
-		err := deploymentAPI.DeleteDeployment(ctx, namespace, name)
-		Expect(err).To(HaveOccurred())
+		Expect(deploymentAPI.DeleteDeployment(ctx, nfdCR, name)).To(Succeed())
 	})
+
+	// The mock client fails the test on a delete that is not expected.
+	DescribeTable("leaves a deployment alone that the NFD CR does not control", func(owners ...metav1.OwnerReference) {
+		existing(owners...)
+
+		Expect(deploymentAPI.DeleteDeployment(ctx, nfdCR, name)).To(Succeed())
+	},
+		Entry("no owner"),
+		Entry("controlled by another NFD CR", owner("other-uid", true)),
+		Entry("owned but not controlled by the NFD CR", owner("nfd-uid", false)),
+	)
 
 	It("deployment is not present in the cluster", func() {
-		clnt.EXPECT().Delete(ctx, expectedDep).Return(apierrors.NewNotFound(schema.GroupResource{}, "whatever"))
+		clnt.EXPECT().Get(ctx, gomock.Any(), gomock.Any()).Return(apierrors.NewNotFound(schema.GroupResource{}, "whatever"))
 
-		err := deploymentAPI.DeleteDeployment(ctx, namespace, name)
-		Expect(err).To(BeNil())
+		Expect(deploymentAPI.DeleteDeployment(ctx, nfdCR, name)).To(Succeed())
 	})
 
-	It("deployment deleted successfully", func() {
-		clnt.EXPECT().Delete(ctx, expectedDep).Return(nil)
+	It("deployment is gone before it can be deleted", func() {
+		clnt.EXPECT().Delete(ctx, existing(owner("nfd-uid", true)), preconditions).
+			Return(apierrors.NewNotFound(schema.GroupResource{}, "whatever"))
 
-		err := deploymentAPI.DeleteDeployment(ctx, namespace, name)
-		Expect(err).To(BeNil())
+		Expect(deploymentAPI.DeleteDeployment(ctx, nfdCR, name)).To(Succeed())
+	})
+
+	It("failure to get the deployment", func() {
+		clnt.EXPECT().Get(ctx, gomock.Any(), gomock.Any()).Return(fmt.Errorf("some error"))
+
+		Expect(deploymentAPI.DeleteDeployment(ctx, nfdCR, name)).To(MatchError(ContainSubstring("some error")))
+	})
+
+	It("deployment changed or was replaced before it can be deleted", func() {
+		clnt.EXPECT().Delete(ctx, existing(owner("nfd-uid", true)), preconditions).
+			Return(apierrors.NewConflict(schema.GroupResource{}, name, fmt.Errorf("some error")))
+
+		Expect(apierrors.IsConflict(deploymentAPI.DeleteDeployment(ctx, nfdCR, name))).To(BeTrue())
 	})
 })
 
