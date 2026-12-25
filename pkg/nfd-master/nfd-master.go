@@ -33,9 +33,11 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	corev1 "k8s.io/api/core/v1"
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	k8slabels "k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/types"
@@ -159,7 +161,9 @@ type nfdMaster struct {
 	// isLeader indicates if this instance is the leader, changing dynamically
 	isLeader bool
 
-	// pendingDeletesMu protects pendingDeletes and processedOnce
+	// pendingDeletesMu protects pendingDeletes and processedOnce. It is also
+	// held while the nfrProcessingTime series of a node are added or deleted,
+	// to keep processedOnce in step with them.
 	pendingDeletesMu sync.Mutex
 	// pendingDeletes tracks nodes that have pending NodeFeature delete events.
 	// This is used to distinguish between "NodeFeature was deleted" vs
@@ -170,6 +174,8 @@ type nfdMaster struct {
 	// processedOnce tracks nodes that have been processed at least once.
 	// This is used to allow label removal on subsequent processing even if
 	// no NodeFeature exists (e.g., when NodeFeatureRules are deleted).
+	// It also names every node that has nfrProcessingTime series, so that a
+	// full update can delete those of nodes that no longer exist.
 	processedOnce sets.Set[string]
 }
 
@@ -573,13 +579,24 @@ func isNamespaceDenied(labelNs string, wildcardDeniedNs map[string]struct{}, nor
 func (m *nfdMaster) nfdAPIUpdateAllNodes() error {
 	klog.InfoS("will process all nodes in the cluster")
 
+	// Get the known nodes before the list: a node that is created and processed
+	// while the list is in flight is not in the list, but exists.
+	missing := m.processedNodes()
+
 	nodes, err := getNodes(m.k8sClient)
 	if err != nil {
 		return err
 	}
 
 	for _, node := range nodes.Items {
+		missing.Delete(node.Name)
 		m.updaterPool.addNode(node.Name)
+	}
+
+	// A deleted node does not always get an update that finds it gone: its
+	// NodeFeature can stay, or be deleted before the node.
+	for nodeName := range missing {
+		m.forgetNode(nodeName)
 	}
 
 	return nil
@@ -769,12 +786,38 @@ func (m *nfdMaster) resolveNodeState(nodeName string) (hasPendingDelete, already
 	return
 }
 
-// clearNodeProcessedOnce removes a node from the processedOnce set.
-// This is called when a node no longer exists to prevent memory leaks.
-func (m *nfdMaster) clearNodeProcessedOnce(nodeName string) {
+// processedNodes returns the names of the nodes in the processedOnce set.
+func (m *nfdMaster) processedNodes() sets.Set[string] {
+	m.pendingDeletesMu.Lock()
+	defer m.pendingDeletesMu.Unlock()
+	return m.processedOnce.Clone()
+}
+
+// forgetNode removes a node from the processedOnce set and deletes its
+// nfrProcessingTime series. This is called when a node no longer exists to
+// prevent memory leaks.
+func (m *nfdMaster) forgetNode(nodeName string) {
 	m.pendingDeletesMu.Lock()
 	defer m.pendingDeletesMu.Unlock()
 	m.processedOnce.Delete(nodeName)
+	nfrProcessingTime.DeletePartialMatch(prometheus.Labels{"node": nodeName})
+}
+
+// observeRule records how long it took to process a NodeFeatureRule for a node.
+func (m *nfdMaster) observeRule(ruleName, nodeName string, duration time.Duration) {
+	m.pendingDeletesMu.Lock()
+	defer m.pendingDeletesMu.Unlock()
+	nfrProcessingTime.WithLabelValues(ruleName, nodeName).Observe(duration.Seconds())
+	// A full update may have forgotten the node since this update started. Keep
+	// the name, or no later full update finds these series.
+	m.processedOnce.Insert(nodeName)
+
+	// The informer removes a deleted rule from the lister before it calls the
+	// DeleteFunc. If the lister does not have the rule any more, the DeleteFunc
+	// may have run already, so delete the series here.
+	if _, err := m.ruleLister.Get(ruleName); apierrors.IsNotFound(err) {
+		nfrProcessingTime.DeleteLabelValues(ruleName, nodeName)
+	}
 }
 
 func (m *nfdMaster) nfdAPIUpdateAllNodeFeatureGroups() error {
@@ -1111,7 +1154,7 @@ func (m *nfdMaster) processNodeFeatureRule(nodeName string, features *nfdv1alpha
 			features.InsertAttributeFeatures(nfdv1alpha1.RuleBackrefDomain, nfdv1alpha1.RuleBackrefFeature, ruleOut.Labels)
 			features.InsertAttributeFeatures(nfdv1alpha1.RuleBackrefDomain, nfdv1alpha1.RuleBackrefFeature, ruleOut.Vars)
 		}
-		nfrProcessingTime.WithLabelValues(spec.Name, nodeName).Observe(time.Since(t).Seconds())
+		m.observeRule(spec.Name, nodeName, time.Since(t))
 	}
 	processingTime := time.Since(processStart)
 	klog.V(2).InfoS("processed NodeFeatureRule objects", "nodeName", nodeName, "objectCount", len(ruleSpecs), "duration", processingTime)
