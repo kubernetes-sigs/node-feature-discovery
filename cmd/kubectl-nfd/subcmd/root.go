@@ -41,7 +41,7 @@ var RootCmd = &cobra.Command{
 	Long: `kubectl plugin for NFD
 	Debug tool to validate/dryrun/test NodeFeatureRules
 	for more information see: 
-	https://kubernetes-sigs.github.io/node-feature-discovery/v0.14/usage/customization-guide.html#nodefeaturerule-custom-resource`,
+	https://kubernetes-sigs.github.io/node-feature-discovery/stable/usage/customization-guide.html#nodefeaturerule-custom-resource`,
 }
 
 // Execute adds all child commands to the root command and sets flags appropriately.
