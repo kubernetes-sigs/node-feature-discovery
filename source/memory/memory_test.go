@@ -17,6 +17,8 @@ limitations under the License.
 package memory
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	. "github.com/smartystreets/goconvey/convey"
@@ -24,6 +26,55 @@ import (
 
 	"sigs.k8s.io/node-feature-discovery/pkg/utils/hostpath"
 )
+
+func TestDetectNuma(t *testing.T) {
+	oldSysfsDir := hostpath.SysfsDir
+	t.Cleanup(func() { hostpath.SysfsDir = oldSysfsDir })
+
+	sysfsDir := t.TempDir()
+	hostpath.SysfsDir = hostpath.HostDir(sysfsDir)
+
+	t.Run("absent NUMA directory", func(t *testing.T) {
+		got, err := detectNuma()
+		if err != nil {
+			t.Fatalf("detectNuma() error = %v, want nil", err)
+		}
+		if got["is_numa"] != "false" || got["node_count"] != "0" {
+			t.Errorf("detectNuma() = %v, want is_numa=false and node_count=0", got)
+		}
+	})
+
+	path := filepath.Join(sysfsDir, "bus", "node", "devices")
+	if err := os.MkdirAll(path, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"node0", "node1"} {
+		if err := os.Mkdir(filepath.Join(path, name), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Run("present NUMA nodes", func(t *testing.T) {
+		got, err := detectNuma()
+		if err != nil {
+			t.Fatalf("detectNuma() error = %v, want nil", err)
+		}
+		if got["is_numa"] != "true" || got["node_count"] != "2" {
+			t.Errorf("detectNuma() = %v, want is_numa=true and node_count=2", got)
+		}
+	})
+
+	if err := os.RemoveAll(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("other read error", func(t *testing.T) {
+		if _, err := detectNuma(); err == nil {
+			t.Error("detectNuma() error = nil, want non-nil")
+		}
+	})
+}
 
 func TestMemorySource(t *testing.T) {
 	assert.Equal(t, src.Name(), Name)

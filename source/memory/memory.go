@@ -160,6 +160,9 @@ func detectNuma() (map[string]string, error) {
 	sysfsBasePath := hostpath.SysfsDir.Path("bus/node/devices")
 
 	nodes, err := os.ReadDir(sysfsBasePath)
+	if errors.Is(err, os.ErrNotExist) {
+		return map[string]string{"is_numa": "false", "node_count": "0"}, nil
+	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to list numa nodes: %w", err)
 	}
