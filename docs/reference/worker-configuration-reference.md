@@ -475,6 +475,31 @@ sources:
 With the example config above NFD would publish labels like:
 `feature.node.kubernetes.io/pci-<class-id>_<vendor-id>_<device-id>.present=true`
 
+#### sources.pci.extraDeviceAttributes
+
+The set of optional attributes to add to each `pci.device` feature instance.
+They identify the device and its place in the PCIe topology. Valid names are
+`pciBusID`, `numaNode`, `pcieRoot`, `pciePath` and `physfn`. See
+[available features](../usage/customization-guide.md#available-features) for
+their values and
+[PCI device locality](../usage/customization-guide.md#pci-device-locality)
+for rules that use them. Unknown names are ignored and logged. The attributes
+are not valid in [deviceLabelFields](#sourcespcidevicelabelfields).
+
+Each listed attribute is stored for every PCI device of the node, which grows
+the NodeFeature object of the node. List only the attributes that your rules
+use.
+
+Default: `empty`
+
+Example:
+
+```yaml
+sources:
+  pci:
+    extraDeviceAttributes: [pciBusID, pcieRoot]
+```
+
 ### sources.usb
 
 #### sources.usb.deviceClassWhitelist
