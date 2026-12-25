@@ -467,6 +467,13 @@ generate-api-docs-operator:
 	@# Remove trailing blank lines from the generated page
 	@awk 'NF { while (n > 0) { print ""; n-- } print; next } { n++ }' ./docs/reference/generated-operator-api-reference.md > ./docs/reference/generated-operator-api-reference.md.tmp && mv ./docs/reference/generated-operator-api-reference.md.tmp ./docs/reference/generated-operator-api-reference.md
 
+.PHONY: verify-api-docs
+verify-api-docs: generate-api-docs
+	@if ! git ls-files --error-unmatch docs/reference/generated-nfd-api-reference.md docs/reference/generated-image-compatibility-api-reference.md docs/reference/generated-operator-api-reference.md >/dev/null 2>&1 || ! git diff --quiet -- docs/reference/generated-nfd-api-reference.md docs/reference/generated-image-compatibility-api-reference.md docs/reference/generated-operator-api-reference.md; then \
+		echo "API reference documentation is not up-to-date. Run 'make generate-api-docs' and commit the changes."; \
+		exit 1; \
+	fi
+
 gofmt:
 	@$(GO_FMT) -w -l $$(find . -name '*.go')
 
