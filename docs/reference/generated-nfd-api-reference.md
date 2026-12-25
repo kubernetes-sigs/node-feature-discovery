@@ -73,8 +73,8 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `feature` _string_ | Feature is the name of the feature set to match against. |  |  |
-| `matchExpressions` _[MatchExpressionSet](#matchexpressionset)_ | MatchExpressions is the set of per-element expressions evaluated. These<br />match against the value of the specified elements. |  |  |
-| `matchName` _[MatchExpression](#matchexpression)_ | MatchName in an expression that is matched against the name of each<br />element in the feature set. |  |  |
+| `matchExpressions` _[MatchExpressionSet](#matchexpressionset)_ | MatchExpressions is the set of per-element expressions evaluated. These<br />match against the value of the specified elements. |  | Optional: \{\} <br /> |
+| `matchName` _[MatchExpression](#matchexpression)_ | MatchName in an expression that is matched against the name of each<br />element in the feature set. |  | Optional: \{\} <br /> |
 
 
 #### FeatureMatcherTerm
@@ -93,8 +93,8 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `feature` _string_ | Feature is the name of the feature set to match against. |  |  |
-| `matchExpressions` _[MatchExpressionSet](#matchexpressionset)_ | MatchExpressions is the set of per-element expressions evaluated. These<br />match against the value of the specified elements. |  |  |
-| `matchName` _[MatchExpression](#matchexpression)_ | MatchName in an expression that is matched against the name of each<br />element in the feature set. |  |  |
+| `matchExpressions` _[MatchExpressionSet](#matchexpressionset)_ | MatchExpressions is the set of per-element expressions evaluated. These<br />match against the value of the specified elements. |  | Optional: \{\} <br /> |
+| `matchName` _[MatchExpression](#matchexpression)_ | MatchName in an expression that is matched against the name of each<br />element in the feature set. |  | Optional: \{\} <br /> |
 
 
 #### Features
@@ -110,9 +110,9 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `flags` _object (keys:string, values:[FlagFeatureSet](#flagfeatureset))_ | Flags contains all the flag-type features of the node. |  |  |
-| `attributes` _object (keys:string, values:[AttributeFeatureSet](#attributefeatureset))_ | Attributes contains all the attribute-type features of the node. |  |  |
-| `instances` _object (keys:string, values:[InstanceFeatureSet](#instancefeatureset))_ | Instances contains all the instance-type features of the node. |  |  |
+| `flags` _object (keys:string, values:[FlagFeatureSet](#flagfeatureset))_ | Flags contains all the flag-type features of the node. |  | Optional: \{\} <br /> |
+| `attributes` _object (keys:string, values:[AttributeFeatureSet](#attributefeatureset))_ | Attributes contains all the attribute-type features of the node. |  | Optional: \{\} <br /> |
+| `instances` _object (keys:string, values:[InstanceFeatureSet](#instancefeatureset))_ | Instances contains all the instance-type features of the node. |  | Optional: \{\} <br /> |
 
 
 #### FlagFeatureSet
@@ -145,10 +145,10 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `name` _string_ | Name of the rule. |  |  |
-| `vars` _object (keys:string, values:string)_ | Vars is the variables to store if the rule matches. Variables can be<br />referenced from other rules enabling more complex rule hierarchies. |  |  |
-| `varsTemplate` _string_ | VarsTemplate specifies a template to expand for dynamically generating<br />multiple variables. Data (after template expansion) must be keys with an<br />optional value (<key>[=<value>]) separated by newlines. |  |  |
-| `matchFeatures` _[FeatureMatcher](#featurematcher)_ | MatchFeatures specifies a set of matcher terms all of which must match. |  |  |
-| `matchAny` _[MatchAnyElem](#matchanyelem) array_ | MatchAny specifies a list of matchers one of which must match. |  |  |
+| `vars` _object (keys:string, values:string)_ | Vars is the variables to store if the rule matches. Variables can be<br />referenced from other rules enabling more complex rule hierarchies. |  | Optional: \{\} <br /> |
+| `varsTemplate` _string_ | VarsTemplate specifies a template to expand for dynamically generating<br />multiple variables. Data (after template expansion) must be keys with an<br />optional value (<key>[=<value>]) separated by newlines. |  | Optional: \{\} <br /> |
+| `matchFeatures` _[FeatureMatcher](#featurematcher)_ | MatchFeatures specifies a set of matcher terms all of which must match. |  | Optional: \{\} <br /> |
+| `matchAny` _[MatchAnyElem](#matchanyelem) array_ | MatchAny specifies a list of matchers one of which must match. |  | Optional: \{\} <br /> |
 
 
 #### InstanceFeature
@@ -217,8 +217,8 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `op` _[MatchOp](#matchop)_ | Op is the operator to be applied. |  | Enum: [In NotIn InRegexp Exists DoesNotExist Gt Ge Lt Le GtLt GeLe IsTrue IsFalse] <br /> |
-| `value` _[MatchValue](#matchvalue)_ | Value is the list of values that the operand evaluates the input<br />against. Value should be empty if the operator is Exists, DoesNotExist,<br />IsTrue or IsFalse. Value should contain exactly one element if the<br />operator is Gt or Lt and exactly two elements if the operator is GtLt.<br />In other cases Value should contain at least one element. |  |  |
-| `type` _[ValueType](#valuetype)_ | Type defines the value type for specific operators.<br />The currently supported type is 'version' for Gt,Ge,Lt,Le,GtLt,GeLe operators. |  |  |
+| `value` _[MatchValue](#matchvalue)_ | Value is the list of values that the operand evaluates the input<br />against. Value should be empty if the operator is Exists, DoesNotExist,<br />IsTrue or IsFalse. Value should contain exactly one element if the<br />operator is Gt or Lt and exactly two elements if the operator is GtLt.<br />In other cases Value should contain at least one element. |  | Optional: \{\} <br /> |
+| `type` _[ValueType](#valuetype)_ | Type defines the value type for specific operators.<br />The currently supported type is 'version' for Gt,Ge,Lt,Le,GtLt,GeLe operators. |  | Optional: \{\} <br /> |
 
 
 #### MatchExpressionSet
@@ -383,7 +383,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `nodes` _[FeatureGroupNode](#featuregroupnode) array_ | Nodes is a list of FeatureGroupNode in the cluster that match the featureGroupRules |  |  |
+| `nodes` _[FeatureGroupNode](#featuregroupnode) array_ | Nodes is a list of FeatureGroupNode in the cluster that match the featureGroupRules |  | Optional: \{\} <br /> |
 
 
 #### NodeFeatureList
@@ -472,8 +472,8 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `features` _[Features](#features)_ | Features is the full "raw" features data that has been discovered. |  |  |
-| `labels` _object (keys:string, values:string)_ | Labels is the set of node labels that are requested to be created. |  |  |
+| `features` _[Features](#features)_ | Features is the full "raw" features data that has been discovered. |  | Optional: \{\} <br /> |
+| `labels` _object (keys:string, values:string)_ | Labels is the set of node labels that are requested to be created. |  | Optional: \{\} <br /> |
 
 
 #### Rule
@@ -490,15 +490,15 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `name` _string_ | Name of the rule. |  |  |
-| `labels` _object (keys:string, values:string)_ | Labels to create if the rule matches. |  |  |
-| `labelsTemplate` _string_ | LabelsTemplate specifies a template to expand for dynamically generating<br />multiple labels. Data (after template expansion) must be keys with an<br />optional value (<key>[=<value>]) separated by newlines. |  |  |
-| `annotations` _object (keys:string, values:string)_ | Annotations to create if the rule matches. |  |  |
-| `vars` _object (keys:string, values:string)_ | Vars is the variables to store if the rule matches. Variables do not<br />directly inflict any changes in the node object. However, they can be<br />referenced from other rules enabling more complex rule hierarchies,<br />without exposing intermediary output values as labels. |  |  |
-| `varsTemplate` _string_ | VarsTemplate specifies a template to expand for dynamically generating<br />multiple variables. Data (after template expansion) must be keys with an<br />optional value (<key>[=<value>]) separated by newlines. |  |  |
-| `taints` _[Taint](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.35/#taint-v1-core) array_ | Taints to create if the rule matches. |  |  |
-| `extendedResources` _object (keys:string, values:string)_ | ExtendedResources to create if the rule matches. |  |  |
-| `matchFeatures` _[FeatureMatcher](#featurematcher)_ | MatchFeatures specifies a set of matcher terms all of which must match. |  |  |
-| `matchAny` _[MatchAnyElem](#matchanyelem) array_ | MatchAny specifies a list of matchers one of which must match. |  |  |
+| `labels` _object (keys:string, values:string)_ | Labels to create if the rule matches. |  | Optional: \{\} <br /> |
+| `labelsTemplate` _string_ | LabelsTemplate specifies a template to expand for dynamically generating<br />multiple labels. Data (after template expansion) must be keys with an<br />optional value (<key>[=<value>]) separated by newlines. |  | Optional: \{\} <br /> |
+| `annotations` _object (keys:string, values:string)_ | Annotations to create if the rule matches. |  | Optional: \{\} <br /> |
+| `vars` _object (keys:string, values:string)_ | Vars is the variables to store if the rule matches. Variables do not<br />directly inflict any changes in the node object. However, they can be<br />referenced from other rules enabling more complex rule hierarchies,<br />without exposing intermediary output values as labels. |  | Optional: \{\} <br /> |
+| `varsTemplate` _string_ | VarsTemplate specifies a template to expand for dynamically generating<br />multiple variables. Data (after template expansion) must be keys with an<br />optional value (<key>[=<value>]) separated by newlines. |  | Optional: \{\} <br /> |
+| `taints` _[Taint](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.35/#taint-v1-core) array_ | Taints to create if the rule matches. |  | Optional: \{\} <br /> |
+| `extendedResources` _object (keys:string, values:string)_ | ExtendedResources to create if the rule matches. |  | Optional: \{\} <br /> |
+| `matchFeatures` _[FeatureMatcher](#featurematcher)_ | MatchFeatures specifies a set of matcher terms all of which must match. |  | Optional: \{\} <br /> |
+| `matchAny` _[MatchAnyElem](#matchanyelem) array_ | MatchAny specifies a list of matchers one of which must match. |  | Optional: \{\} <br /> |
 
 
 #### ValueType
