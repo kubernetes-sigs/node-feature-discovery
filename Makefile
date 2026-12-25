@@ -424,7 +424,7 @@ generate:
 	hack/update_codegen.sh
 
 .PHONY: generate-api-docs
-generate-api-docs: generate-api-docs-nfd generate-api-docs-image-compatibility
+generate-api-docs: generate-api-docs-nfd generate-api-docs-image-compatibility generate-api-docs-operator
 
 .PHONY: generate-api-docs-nfd
 generate-api-docs-nfd:
@@ -451,6 +451,20 @@ generate-api-docs-image-compatibility:
 	@sed -i.bak '1s/^/---\ntitle: "Image Compatibility API Reference"\nlayout: default\nsort: 9\n---\n\n/' ./docs/reference/generated-image-compatibility-api-reference.md && rm -f ./docs/reference/generated-image-compatibility-api-reference.md.bak
 	@# Remove trailing blank lines from the generated page
 	@awk 'NF { while (n > 0) { print ""; n-- } print; next } { n++ }' ./docs/reference/generated-image-compatibility-api-reference.md > ./docs/reference/generated-image-compatibility-api-reference.md.tmp && mv ./docs/reference/generated-image-compatibility-api-reference.md.tmp ./docs/reference/generated-image-compatibility-api-reference.md
+
+.PHONY: generate-api-docs-operator
+generate-api-docs-operator:
+	$(GO_CMD) tool crd-ref-docs \
+		--source-path=./api/operator/v1 \
+		--config=./hack/crd-ref-docs/config.yaml \
+		--templates-dir=./hack/crd-ref-docs/templates \
+		--max-depth=20 \
+		--renderer=markdown \
+		--output-path=./docs/reference/generated-operator-api-reference.md
+	@# Add Jekyll front matter for site integration
+	@sed -i.bak '1s/^/---\ntitle: "NFD Operator API Reference"\nlayout: default\nsort: 10\n---\n\n/' ./docs/reference/generated-operator-api-reference.md && rm -f ./docs/reference/generated-operator-api-reference.md.bak
+	@# Remove trailing blank lines from the generated page
+	@awk 'NF { while (n > 0) { print ""; n-- } print; next } { n++ }' ./docs/reference/generated-operator-api-reference.md > ./docs/reference/generated-operator-api-reference.md.tmp && mv ./docs/reference/generated-operator-api-reference.md.tmp ./docs/reference/generated-operator-api-reference.md
 
 gofmt:
 	@$(GO_FMT) -w -l $$(find . -name '*.go')
