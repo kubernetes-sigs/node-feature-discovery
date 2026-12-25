@@ -14,6 +14,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+// Package v1alpha1 defines image compatibility metadata stored in OCI artifacts.
+// +groupName=image-compatibility.nfd.k8s-sigs.io
 package v1alpha1
 
 import (
@@ -26,20 +28,24 @@ const (
 	Version      = "v1alpha1"
 )
 
-// Spec represents image compatibility metadata.
+// Spec represents image compatibility metadata associated with a container
+// image through an OCI artifact. It is not a Kubernetes resource and does
+// not contain apiVersion or kind fields.
+// +kubebuilder:object:root=true
 type Spec struct {
-	// Version of the spec.
+	// Version specifies the version of the compatibility specification (v1alpha1).
 	Version string `json:"version"`
-	// Compatibilities contains list of compatibility sets.
+	// Compatibilties contains the list of compatibility sets.
 	Compatibilties []Compatibility `json:"compatibilities"`
 }
 
 // Compatibility represents image compatibility metadata
 // that describe the image requirements for the host and OS.
 type Compatibility struct {
-	// Rules represents a list of Node Feature Rules.
+	// Rules defines the rules evaluated against discovered node features,
+	// using the same rule format as NodeFeatureGroup.
 	Rules []nfdv1alpha1.GroupRule `json:"rules"`
-	// Weight indicates the priority of the compatibility set.
+	// Weight specifies the node affinity weight of the compatibility set.
 	Weight int `json:"weight,omitempty"`
 	// Tag enables grouping or distinguishing between compatibility sets.
 	Tag string `json:"tag,omitempty"`
