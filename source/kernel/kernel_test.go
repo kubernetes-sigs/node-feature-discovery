@@ -17,8 +17,12 @@ limitations under the License.
 package kernel
 
 import (
+	"github.com/prometheus/client_golang/prometheus/testutil"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"sigs.k8s.io/node-feature-discovery/pkg/utils"
+	"sigs.k8s.io/node-feature-discovery/source"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -82,4 +86,72 @@ func TestDiscoverEnabledModules(t *testing.T) {
 			assert.Contains(t, enabled, m)
 		}
 	})
+}
+
+func TestDiscoveryFailures(t *testing.T) {
+	original := hostpath.LibDir
+	t.Cleanup(func() {
+		hostpath.LibDir = original
+	})
+
+	libDir := t.TempDir()
+	hostpath.LibDir = hostpath.HostDir(libDir)
+
+	version, err := getVersion()
+	require.NoError(t, err)
+
+	moduleDir := filepath.Join(libDir, "modules", version)
+	require.NoError(t, os.MkdirAll(moduleDir, 0o755))
+
+	modulePath := filepath.Join(moduleDir, "modules.builtin")
+
+	worker := kernelSource{config: newDefaultConfig()}
+
+	counter := source.FeatureDiscoveryFailures.WithLabelValues(
+		utils.NodeName(), Name, "read_builtin_modules",
+	)
+
+	before := testutil.ToFloat64(counter)
+
+	// An absent modules.builtin must not count as a failure.
+	_, err = getBuiltinModules()
+	require.ErrorIs(t, err, fs.ErrNotExist)
+
+	require.NoError(t, worker.Discover())
+	assert.Equal(t, before, testutil.ToFloat64(counter))
+
+	// A directory in place of the file causes a deterministic read error.
+	require.NoError(t, os.Mkdir(modulePath, 0o755))
+
+	require.NoError(t, worker.Discover())
+	assert.Equal(t, before+1, testutil.ToFloat64(counter))
+
+	// Available loaded module features must still be published.
+	flags := worker.GetFeatures().Flags
+	if loaded, ok := flags[LoadedModuleFeature]; ok {
+		enabled, ok := flags[EnabledModuleFeature]
+		require.True(t, ok)
+		assert.Equal(t, loaded.Elements, enabled.Elements)
+	}
+
+	// Repeated failures increment the counter again.
+	require.NoError(t, worker.Discover())
+	assert.Equal(t, before+2, testutil.ToFloat64(counter))
+
+	// Recover by restoring a readable modules.builtin.
+	require.NoError(t, os.Remove(modulePath))
+	require.NoError(t, os.WriteFile(
+		modulePath,
+		[]byte("kernel/drivers/test/nfd_test_builtin.ko\n"),
+		0o644,
+	))
+
+	require.NoError(t, worker.Discover())
+
+	assert.Equal(t, before+2, testutil.ToFloat64(counter))
+	assert.Contains(
+		t,
+		worker.GetFeatures().Flags[EnabledModuleFeature].Elements,
+		"nfd_test_builtin",
+	)
 }

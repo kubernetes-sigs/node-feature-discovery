@@ -34,9 +34,21 @@ The exposed metrics are
 | `nfd_master_nodefeaturerule_processing_duration_seconds` | Histogram | Time taken to process NodeFeatureRule objects                              |
 | `nfd_master_nodefeaturerule_processing_errors_total`     | Counter   | Number or errors encountered while processing NodeFeatureRule objects      |
 | `nfd_worker_feature_discovery_duration_seconds`          | Histogram | Time taken to discover features on a node                                  |
+| `nfd_worker_feature_discovery_failures_total` | Counter | Number of feature discovery failures |
 | `nfd_topology_updater_scan_errors_total`                 | Counter   | Number of errors in scanning resource allocation of pods.                  |
 | `nfd_gc_objects_deleted_total`                           | Counter   | Number of NodeFeature and NodeResourceTopology objects garbage collected.  |
 | `nfd_gc_object_delete_failures_total`                    | Counter   | Number of errors in deleting NodeFeature and NodeResourceTopology objects. |
+
+The worker discovery failure counter uses the labels `node`, `source`,
+and `operation`. It currently records the following operations:
+
+- `kernel`: `read_builtin_modules`
+- `local`: `read_directory`, `read_file`
+
+An absent `modules.builtin` file or `features.d` directory is not counted.
+The counter records failed operations without changing worker readiness or
+preventing publication of available features. It is cumulative; successful
+discovery does not reset previous failure counts.
 
 ## Kustomize
 

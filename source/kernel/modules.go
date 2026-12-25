@@ -55,7 +55,7 @@ func getBuiltinModules() ([]string, error) {
 	kBuiltinModPath := hostpath.LibDir.Path("modules/" + kVersion + "/modules.builtin")
 	out, err := os.ReadFile(kBuiltinModPath)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read file %s: %s", kBuiltinModPath, err.Error())
+		return nil, fmt.Errorf("failed to read file %s: %w", kBuiltinModPath, err)
 	}
 
 	return parseBuiltinModules(string(out)), nil

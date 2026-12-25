@@ -19,6 +19,7 @@ package nfdworker
 import (
 	"github.com/prometheus/client_golang/prometheus"
 	"sigs.k8s.io/node-feature-discovery/pkg/version"
+	"sigs.k8s.io/node-feature-discovery/source"
 )
 
 // When adding metric names, see https://prometheus.io/docs/practices/naming/#metric-names
@@ -55,4 +56,14 @@ var (
 // registerVersion exposes the Operator build version.
 func registerVersion(version string) {
 	buildInfo.SetToCurrentTime()
+}
+
+func newMetricsRegistry() *prometheus.Registry {
+	registry := prometheus.NewRegistry()
+	registry.MustRegister(
+		buildInfo,
+		featureDiscoveryDuration,
+		source.FeatureDiscoveryFailures,
+	)
+	return registry
 }
