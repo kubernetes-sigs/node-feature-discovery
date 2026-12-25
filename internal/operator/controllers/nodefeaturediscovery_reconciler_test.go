@@ -18,7 +18,9 @@ package new_controllers
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"time"
 
 	"github.com/go-logr/logr"
 	"github.com/go-logr/logr/funcr"
@@ -31,7 +33,11 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/utils/ptr"
 	ctrlclient "sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 	nfdv1 "sigs.k8s.io/node-feature-discovery/api/operator/v1"
@@ -65,12 +71,13 @@ var _ = Describe("Reconcile", func() {
 	It("good flow without finalization", func() {
 		nfdCR := nfdv1.NodeFeatureDiscovery{}
 
+		mockHelper.EXPECT().activeInstance(ctx, &nfdCR).Return(&nfdCR, nil)
 		mockHelper.EXPECT().hasFinalizer(&nfdCR).Return(true)
 		mockHelper.EXPECT().handleMaster(ctx, &nfdCR).Return(nil)
 		mockHelper.EXPECT().handleWorker(ctx, &nfdCR).Return(nil)
 		mockHelper.EXPECT().handleTopology(ctx, &nfdCR).Return(nil)
 		mockHelper.EXPECT().handleGC(ctx, &nfdCR).Return(nil)
-		mockHelper.EXPECT().handleStatus(ctx, &nfdCR).Return(nil)
+		mockHelper.EXPECT().handleStatus(ctx, &nfdCR, nil).Return(nil)
 
 		res, err := nfdr.Reconcile(ctx, &nfdCR)
 		Expect(res).To(Equal(reconcile.Result{}))
@@ -119,21 +126,77 @@ var _ = Describe("Reconcile", func() {
 		Entry("fully successfull flow", false, false, true, false),
 	)
 
-	DescribeTable("setFinalizer flow", func(setFinalizerError error) {
+	It("adds the finalizer once nfd-master is reconciled, and only then the other components", func() {
 		nfdCR := nfdv1.NodeFeatureDiscovery{}
-		mockHelper.EXPECT().hasFinalizer(&nfdCR).Return(false)
-		mockHelper.EXPECT().setFinalizer(ctx, &nfdCR).Return(setFinalizerError)
+		gomock.InOrder(
+			mockHelper.EXPECT().activeInstance(ctx, &nfdCR).Return(&nfdCR, nil),
+			mockHelper.EXPECT().handleMaster(ctx, &nfdCR).Return(nil),
+			mockHelper.EXPECT().hasFinalizer(&nfdCR).Return(false),
+			mockHelper.EXPECT().setFinalizer(ctx, &nfdCR).Return(nil),
+			mockHelper.EXPECT().handleWorker(ctx, &nfdCR).Return(nil),
+			mockHelper.EXPECT().handleTopology(ctx, &nfdCR).Return(nil),
+			mockHelper.EXPECT().handleGC(ctx, &nfdCR).Return(nil),
+			mockHelper.EXPECT().handleStatus(ctx, &nfdCR, nil).Return(nil),
+		)
 
 		res, err := nfdr.Reconcile(ctx, &nfdCR)
 		Expect(res).To(Equal(reconcile.Result{}))
-		if setFinalizerError != nil {
-			Expect(err).To(HaveOccurred())
+		Expect(err).NotTo(HaveOccurred())
+	})
+
+	It("deploys nothing else when the finalizer cannot be added", func() {
+		nfdCR := nfdv1.NodeFeatureDiscovery{}
+		mockHelper.EXPECT().activeInstance(ctx, &nfdCR).Return(&nfdCR, nil)
+		mockHelper.EXPECT().handleMaster(ctx, &nfdCR).Return(nil)
+		mockHelper.EXPECT().hasFinalizer(&nfdCR).Return(false)
+		mockHelper.EXPECT().setFinalizer(ctx, &nfdCR).Return(fmt.Errorf("set finalizer error"))
+
+		_, err := nfdr.Reconcile(ctx, &nfdCR)
+		Expect(err).To(MatchError(ContainSubstring("set finalizer error")))
+	})
+
+	It("without the finalizer, reports a failure of nfd-master and deploys nothing else", func() {
+		nfdCR := nfdv1.NodeFeatureDiscovery{}
+		masterError := fmt.Errorf("master error")
+		mockHelper.EXPECT().activeInstance(ctx, &nfdCR).Return(&nfdCR, nil)
+		mockHelper.EXPECT().handleMaster(ctx, &nfdCR).Return(masterError)
+		mockHelper.EXPECT().hasFinalizer(&nfdCR).Return(false)
+		mockHelper.EXPECT().handleStatus(ctx, &nfdCR, masterError).Return(fmt.Errorf("status error"))
+
+		_, err := nfdr.Reconcile(ctx, &nfdCR)
+		Expect(err).To(MatchError(And(ContainSubstring("master error"), ContainSubstring("status error"))))
+	})
+
+	It("fails when the active instance cannot be found", func() {
+		nfdCR := nfdv1.NodeFeatureDiscovery{}
+		mockHelper.EXPECT().activeInstance(ctx, &nfdCR).Return(nil, fmt.Errorf("list error"))
+
+		_, err := nfdr.Reconcile(ctx, &nfdCR)
+		Expect(err).To(MatchError(ContainSubstring("list error")))
+	})
+
+	DescribeTable("another instance is active", func(removeFinalizerError, handleStatusError error) {
+		nfdCR := nfdv1.NodeFeatureDiscovery{ObjectMeta: metav1.ObjectMeta{Name: "waiting", UID: "waiting-uid"}}
+		active := nfdv1.NodeFeatureDiscovery{ObjectMeta: metav1.ObjectMeta{Name: "active", UID: "active-uid"}}
+		mockHelper.EXPECT().activeInstance(ctx, &nfdCR).Return(&active, nil)
+		mockHelper.EXPECT().removeFinalizer(ctx, &nfdCR).Return(removeFinalizerError)
+		if removeFinalizerError == nil {
+			mockHelper.EXPECT().handleStatus(ctx, &nfdCR, gomock.AssignableToTypeOf(&ownedByOtherError{})).Return(handleStatusError)
+		}
+
+		res, err := nfdr.Reconcile(ctx, &nfdCR)
+		if failure := errors.Join(removeFinalizerError, handleStatusError); failure != nil {
+			// The error alone requeues.
+			Expect(res).To(Equal(reconcile.Result{}))
+			Expect(err).To(MatchError(ContainSubstring(failure.Error())))
 		} else {
-			Expect(err).To(BeNil())
+			Expect(res).To(Equal(reconcile.Result{RequeueAfter: 30 * time.Second}))
+			Expect(err).NotTo(HaveOccurred())
 		}
 	},
-		Entry("setFinalizer failed", fmt.Errorf("set finalizer error")),
-		Entry("setFinalizer succeeded", fmt.Errorf("set finalizer error")),
+		Entry("checks again later", nil, nil),
+		Entry("removeFinalizer failed", fmt.Errorf("remove finalizer error"), nil),
+		Entry("handleStatus failed", nil, fmt.Errorf("status error")),
 	)
 
 	DescribeTable("check components error flows", func(handlerMasterError,
@@ -144,12 +207,14 @@ var _ = Describe("Reconcile", func() {
 		handleStatusError error) {
 		nfdCR := nfdv1.NodeFeatureDiscovery{}
 
+		mockHelper.EXPECT().activeInstance(ctx, &nfdCR).Return(&nfdCR, nil)
 		mockHelper.EXPECT().hasFinalizer(&nfdCR).Return(true)
 		mockHelper.EXPECT().handleMaster(ctx, &nfdCR).Return(handlerMasterError)
 		mockHelper.EXPECT().handleWorker(ctx, &nfdCR).Return(handlerWorkerError)
 		mockHelper.EXPECT().handleTopology(ctx, &nfdCR).Return(handleTopologyError)
 		mockHelper.EXPECT().handleGC(ctx, &nfdCR).Return(handlerGCError)
-		mockHelper.EXPECT().handleStatus(ctx, &nfdCR).Return(handleStatusError)
+		mockHelper.EXPECT().handleStatus(ctx, &nfdCR, errors.Join(handlerMasterError, handlerWorkerError, handleTopologyError, handlerGCError)).
+			Return(handleStatusError)
 
 		res, err := nfdr.Reconcile(ctx, &nfdCR)
 		Expect(res).To(Equal(reconcile.Result{}))
@@ -729,6 +794,86 @@ var _ = Describe("removeFinalizer", func() {
 	})
 })
 
+var _ = Describe("activeInstance", func() {
+	ctx := context.Background()
+	namespace := "test-namespace"
+
+	instance := func(name string, created int64, changes ...func(*nfdv1.NodeFeatureDiscovery)) *nfdv1.NodeFeatureDiscovery {
+		cr := &nfdv1.NodeFeatureDiscovery{ObjectMeta: metav1.ObjectMeta{
+			Namespace:         namespace,
+			Name:              name,
+			UID:               types.UID("uid-of-" + name),
+			CreationTimestamp: metav1.Unix(created, 0),
+		}}
+		for _, change := range changes {
+			change(cr)
+		}
+		return cr
+	}
+	deleted := func(cr *nfdv1.NodeFeatureDiscovery) {
+		cr.DeletionTimestamp = ptr.To(metav1.Unix(1000, 0))
+		cr.Finalizers = append(cr.Finalizers, "example.com/hold")
+	}
+	inOtherNamespace := func(cr *nfdv1.NodeFeatureDiscovery) { cr.Namespace = "other-namespace" }
+	master := func(owners ...metav1.OwnerReference) *appsv1.Deployment {
+		return &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{
+			Namespace: namespace, Name: "nfd-master", OwnerReferences: owners,
+		}}
+	}
+	controller := func(name string) metav1.OwnerReference {
+		return metav1.OwnerReference{Name: name, UID: types.UID("uid-of-" + name), Controller: ptr.To(true)}
+	}
+
+	DescribeTable("picks", func(want string, objects ...ctrlclient.Object) {
+		clnt := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).Build()
+		nfdh := newNodeFeatureDiscoveryHelperAPI(clnt, deployment.NewDeploymentAPI(clnt, scheme), nil, nil, nil, nil, scheme)
+
+		active, err := nfdh.activeInstance(ctx, instance("nfd-a", 0))
+
+		Expect(err).NotTo(HaveOccurred())
+		if want == "" {
+			Expect(active).To(BeNil())
+			return
+		}
+		Expect(active).NotTo(BeNil())
+		Expect(active.Name).To(Equal(want))
+	},
+		Entry("the one that controls nfd-master, before an older one that holds the finalizer", "nfd-b",
+			master(controller("nfd-b")), instance("nfd-a", 1, withFinalizer), instance("nfd-b", 2)),
+		Entry("none, if something else controls nfd-master", "",
+			master(controller("gone")), instance("nfd-a", 1, withFinalizer)),
+		Entry("none, if nothing controls nfd-master", "",
+			master(), instance("nfd-a", 1, withFinalizer)),
+		Entry("none, if the one that controls nfd-master is deleted and never got the finalizer", "",
+			master(controller("nfd-b")), instance("nfd-a", 1), instance("nfd-b", 2, deleted)),
+		Entry("without nfd-master, one that holds the finalizer before an older one", "nfd-b",
+			instance("nfd-a", 1), instance("nfd-b", 2, withFinalizer)),
+		Entry("without nfd-master, one that holds the finalizer until it is finalized", "nfd-b",
+			instance("nfd-a", 1), instance("nfd-b", 2, withFinalizer, deleted)),
+		Entry("without nfd-master and finalizers, the oldest", "nfd-b",
+			instance("nfd-a", 2), instance("nfd-b", 1)),
+		Entry("without nfd-master and finalizers, one that is not being deleted", "nfd-b",
+			instance("nfd-a", 1, deleted), instance("nfd-b", 2)),
+		Entry("without nfd-master and finalizers, the first name of the same age", "nfd-a",
+			instance("nfd-b", 1), instance("nfd-a", 1)),
+		Entry("only from the same namespace", "nfd-a",
+			instance("nfd-a", 2), instance("nfd-b", 1, inOtherNamespace)),
+	)
+
+	It("fails when the NodeFeatureDiscovery objects cannot be listed", func() {
+		clnt := fake.NewClientBuilder().WithScheme(scheme).WithInterceptorFuncs(interceptor.Funcs{
+			List: func(context.Context, ctrlclient.WithWatch, ctrlclient.ObjectList, ...ctrlclient.ListOption) error {
+				return errors.New("list refused by the test")
+			},
+		}).Build()
+		nfdh := newNodeFeatureDiscoveryHelperAPI(clnt, deployment.NewDeploymentAPI(clnt, scheme), nil, nil, nil, nil, scheme)
+
+		_, err := nfdh.activeInstance(ctx, instance("nfd-a", 0))
+
+		Expect(err).To(MatchError(ContainSubstring("list refused by the test")))
+	})
+})
+
 var _ = Describe("handlePrune", func() {
 	var (
 		ctrl    *gomock.Controller
@@ -736,22 +881,36 @@ var _ = Describe("handlePrune", func() {
 		nfdh    nodeFeatureDiscoveryHelperAPI
 	)
 
-	BeforeEach(func() {
-		ctrl = gomock.NewController(GinkgoT())
-		mockJob = job.NewMockJobAPI(ctrl)
-		nfdh = newNodeFeatureDiscoveryHelperAPI(nil, nil, nil, nil, mockJob, nil, scheme)
-	})
-
 	ctx := context.Background()
 	namespace := "test-namespace"
 	nfdCR := nfdv1.NodeFeatureDiscovery{
-		ObjectMeta: metav1.ObjectMeta{Namespace: namespace},
+		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: "nfd", Finalizers: []string{finalizerLabel}},
 	}
+
+	BeforeEach(func() {
+		ctrl = gomock.NewController(GinkgoT())
+		mockJob = job.NewMockJobAPI(ctrl)
+		// The CR is the only one in the namespace, and its nfd-master is gone.
+		clnt := fake.NewClientBuilder().WithScheme(scheme).WithObjects(nfdCR.DeepCopy()).Build()
+		nfdh = newNodeFeatureDiscoveryHelperAPI(clnt, deployment.NewDeploymentAPI(clnt, scheme), nil, nil, mockJob, nil, scheme)
+	})
 
 	It("prune not defined in the CR", func() {
 		done, err := nfdh.handlePrune(ctx, &nfdCR)
 		Expect(err).To(BeNil())
 		Expect(done).To(BeTrue())
+	})
+
+	It("failed to find the active instance", func() {
+		nfdCR.Spec.PruneOnDelete = true
+		mockDeployment := deployment.NewMockDeploymentAPI(ctrl)
+		mockDeployment.EXPECT().GetDeployment(ctx, namespace, "nfd-master").Return(nil, fmt.Errorf("some error"))
+		nfdh = newNodeFeatureDiscoveryHelperAPI(nil, mockDeployment, nil, nil, mockJob, nil, scheme)
+
+		done, err := nfdh.handlePrune(ctx, &nfdCR)
+
+		Expect(err).To(MatchError(ContainSubstring("some error")))
+		Expect(done).To(BeFalse())
 	})
 
 	It("failed to get prune job from the cluster", func() {
@@ -875,7 +1034,7 @@ var _ = Describe("handleStatus", func() {
 			mockStatus.EXPECT().AreConditionsEqual(newConditions, nfdCR.Status.Conditions).Return(true),
 		)
 
-		err := nfdh.handleStatus(ctx, &nfdCR)
+		err := nfdh.handleStatus(ctx, &nfdCR, nil)
 		Expect(err).To(BeNil())
 	})
 
@@ -893,7 +1052,7 @@ var _ = Describe("handleStatus", func() {
 			statusWriter.EXPECT().Patch(ctx, &expectedNFD, gomock.Any()).Return(nil),
 		)
 
-		err := nfdh.handleStatus(ctx, &nfdCR)
+		err := nfdh.handleStatus(ctx, &nfdCR, nil)
 		Expect(err).To(BeNil())
 	})
 
@@ -911,7 +1070,7 @@ var _ = Describe("handleStatus", func() {
 			statusWriter.EXPECT().Patch(ctx, &expectedNFD, gomock.Any()).Return(fmt.Errorf("some error")),
 		)
 
-		err := nfdh.handleStatus(ctx, &nfdCR)
+		err := nfdh.handleStatus(ctx, &nfdCR, nil)
 		Expect(err).To(HaveOccurred())
 	})
 })
