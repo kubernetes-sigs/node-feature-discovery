@@ -328,9 +328,8 @@ func (w *nfdTopologyUpdater) Run() error {
 		return fmt.Errorf("failed to initialize ResourceMonitor instance: %w", err)
 	}
 
-	// CAUTION: these resources are expected to change rarely - if ever.
-	// So we are intentionally do this once during the process lifecycle.
-	// TODO: Obtain node resources dynamically from the podresource API
+	// The aggregator re-reads the allocatable resources from the podresources
+	// API on each update, so late-registering device plugins are picked up.
 	var zones v1alpha2.ZoneList
 
 	excludeList := resourcemonitor.NewExcludeResourceList(w.config.ExcludeList, w.nodeName)
