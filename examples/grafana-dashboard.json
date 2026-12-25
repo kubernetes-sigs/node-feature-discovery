@@ -1021,7 +1021,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "builder",
-          "expr": "sum by(le) (nfd_master_nodefeaturerule_processing_duration_seconds_bucket)",
+          "expr": "sum by(le) (rate(nfd_master_nodefeaturerule_processing_duration_seconds_bucket[5m]))",
           "format": "heatmap",
           "legendFormat": "__auto",
           "range": true,
