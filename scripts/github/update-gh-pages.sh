@@ -5,11 +5,13 @@ this=`basename $0`
 
 usage () {
 cat << EOF
-Usage: $this [-h] [-a] [SITE_SUBDIR]
+Usage: $this [-h] [-a] [-b TARBALL | -s TARBALL] [-p REMOTE] [SITE_SUBDIR]
 
 Options:
   -h         show this help and exit
   -a         amend (with --reset-author) instead of creating a new commit
+  -b TARBALL only build the site into TARBALL, do not update gh-pages
+  -s TARBALL update gh-pages with the site from TARBALL, do not build it
   -p REMOTE  do git push to remote repo
 EOF
 }
@@ -32,14 +34,18 @@ create_versions_js() {
 #
 # Argument parsing
 #
-while getopts "hap:" opt; do
+while getopts "hab:p:s:" opt; do
     case $opt in
         h)  usage
             exit 0
             ;;
         a)  amend="--amend --reset-author"
             ;;
+        b)  build_tarball="$OPTARG"
+            ;;
         p)  push_remote="$OPTARG"
+            ;;
+        s)  site_tarball="$OPTARG"
             ;;
         *)  usage
             exit 1
@@ -61,11 +67,18 @@ fi
 # Build the documentation
 #
 build_dir="docs/_site"
-echo "Creating new Git worktree at $build_dir"
-git worktree add "$build_dir" gh-pages
+if [ -n "$build_tarball" ]; then
+    mkdir "$build_dir"
 
-# Drop worktree on exit
-trap "echo 'Removing Git worktree $build_dir'; git worktree remove '$build_dir'" EXIT
+    # Drop build output on exit
+    trap 'rm -rf "$build_dir"' EXIT
+else
+    echo "Creating new Git worktree at $build_dir"
+    git worktree add "$build_dir" gh-pages
+
+    # Drop worktree on exit
+    trap "echo 'Removing Git worktree $build_dir'; git worktree remove '$build_dir'" EXIT
+fi
 
 # Parse subdir name from GITHUB_REF
 if [ -z "$site_subdir" ]; then
@@ -119,10 +132,30 @@ fi
 
 echo "Updating site subdir: '$site_subdir'"
 
-export SITE_DESTDIR="_site/$site_subdir"
-export SITE_BASEURL="/node-feature-discovery/$site_subdir"
-export JEKYLL_ENV=production
-make site-build
+if [ -n "$site_tarball" ]; then
+    # The site is plain files only: refuse links and nested Git repositories
+    _content=$(tar -tvf "$site_tarball")
+    if grep -E '^[^-d]|[ /]\.git(/|$)' <<< "$_content"; then
+        echo "ERROR: unexpected content in $site_tarball"
+        exit 1
+    fi
+
+    # Replace the old version of the site
+    rm -rf "$build_dir/${site_subdir:?}"
+    mkdir "$build_dir/$site_subdir"
+    tar -xf "$site_tarball" -C "$build_dir/$site_subdir"
+else
+    export SITE_DESTDIR="_site/$site_subdir"
+    export SITE_BASEURL="/node-feature-discovery/$site_subdir"
+    export JEKYLL_ENV=production
+    make site-build
+fi
+
+# A tarball keeps the file modes, plain workflow artifacts do not
+if [ -n "$build_tarball" ]; then
+    tar -cf "$build_tarball" -C "$build_dir/$site_subdir" .
+    exit 0
+fi
 
 #
 # Update gh-pages branch
