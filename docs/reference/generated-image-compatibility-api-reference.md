@@ -33,7 +33,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `rules` _GroupRule array_ | Rules defines the rules evaluated against discovered node features,<br />using the same rule format as NodeFeatureGroup. |  |  |
+| `rules` _[GroupRule](./generated-nfd-api-reference.md#grouprule) array_ | Rules defines the rules evaluated against discovered node features,<br />using the same rule format as NodeFeatureGroup. |  |  |
 | `weight` _integer_ | Weight specifies the node affinity weight of the compatibility set. |  |  |
 | `tag` _string_ | Tag enables grouping or distinguishing between compatibility sets. |  |  |
 | `description` _string_ | Description of the compatibility set. |  |  |
@@ -54,4 +54,4 @@ not contain apiVersion or kind fields.
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `version` _string_ | Version specifies the version of the compatibility specification (v1alpha1). |  |  |
-| `compatibilities` _[Compatibility](#compatibility) array_ | Compatibilties contains the list of compatibility sets. |  |  |
+| `compatibilities` _[Compatibility](#compatibility) array_ | List of compatibility sets. |  |  |

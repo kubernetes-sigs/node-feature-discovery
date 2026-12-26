@@ -35,7 +35,7 @@ const (
 type Spec struct {
 	// Version specifies the version of the compatibility specification (v1alpha1).
 	Version string `json:"version"`
-	// Compatibilties contains the list of compatibility sets.
+	// List of compatibility sets.
 	Compatibilties []Compatibility `json:"compatibilities"`
 }
 

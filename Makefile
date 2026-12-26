@@ -442,7 +442,7 @@ generate-api-docs-nfd:
 generate-api-docs-image-compatibility:
 	$(GO_CMD) tool crd-ref-docs \
 		--source-path=./api/image-compatibility/v1alpha1 \
-		--config=./hack/crd-ref-docs/config.yaml \
+		--config=./hack/crd-ref-docs/config-image-compatibility.yaml \
 		--templates-dir=./hack/crd-ref-docs/templates \
 		--max-depth=20 \
 		--renderer=markdown \
