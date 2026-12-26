@@ -17,8 +17,12 @@ limitations under the License.
 package kernel
 
 import (
+	"github.com/prometheus/client_golang/prometheus/testutil"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"sigs.k8s.io/node-feature-discovery/pkg/utils"
+	"sigs.k8s.io/node-feature-discovery/source"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -82,4 +86,81 @@ func TestDiscoverEnabledModules(t *testing.T) {
 			assert.Contains(t, enabled, m)
 		}
 	})
+}
+
+func TestDiscoveryFailures(t *testing.T) {
+	original := hostpath.LibDir
+	t.Cleanup(func() {
+		hostpath.LibDir = original
+	})
+
+	libDir := t.TempDir()
+	hostpath.LibDir = hostpath.HostDir(libDir)
+
+	version, err := getVersion()
+	require.NoError(t, err)
+
+	moduleDir := filepath.Join(libDir, "modules", version)
+	require.NoError(t, os.MkdirAll(moduleDir, 0o755))
+
+	modulePath := filepath.Join(moduleDir, "modules.builtin")
+
+	worker := kernelSource{config: newDefaultConfig()}
+
+	counter := source.FeatureDiscoveryFailures.WithLabelValues(
+		utils.NodeName(), Name, "read_builtin_modules",
+	)
+
+	before := testutil.ToFloat64(counter)
+
+	// An absent modules.builtin must not count as a failure.
+	_, err = getBuiltinModules()
+	require.ErrorIs(t, err, fs.ErrNotExist)
+
+	require.NoError(t, worker.Discover())
+	assert.Equal(t, before, testutil.ToFloat64(counter))
+
+	// A directory in place of the file causes a deterministic read error.
+	require.NoError(t, os.Mkdir(modulePath, 0o755))
+
+	loadedModules, loadedErr := getLoadedModules()
+	require.NoError(t, worker.Discover())
+	assert.Equal(t, before+1, testutil.ToFloat64(counter))
+
+	// When /proc/modules is readable, both features must be published even
+	// if modules.builtin cannot be read. Use an independent expected list.
+	if loadedErr != nil {
+		t.Logf("cannot verify loaded modules: %v", loadedErr)
+	} else {
+		flags := worker.GetFeatures().Flags
+		loaded, ok := flags[LoadedModuleFeature]
+		require.True(t, ok, "loaded module feature is missing")
+		enabled, ok := flags[EnabledModuleFeature]
+		require.True(t, ok, "enabled module feature is missing")
+		for _, module := range loadedModules {
+			assert.Contains(t, loaded.Elements, module)
+			assert.Contains(t, enabled.Elements, module)
+		}
+	}
+
+	// Repeated failures increment the counter again.
+	require.NoError(t, worker.Discover())
+	assert.Equal(t, before+2, testutil.ToFloat64(counter))
+
+	// Recover by restoring a readable modules.builtin.
+	require.NoError(t, os.Remove(modulePath))
+	require.NoError(t, os.WriteFile(
+		modulePath,
+		[]byte("kernel/drivers/test/nfd_test_builtin.ko\n"),
+		0o644,
+	))
+
+	require.NoError(t, worker.Discover())
+
+	assert.Equal(t, before+2, testutil.ToFloat64(counter))
+	assert.Contains(
+		t,
+		worker.GetFeatures().Flags[EnabledModuleFeature].Elements,
+		"nfd_test_builtin",
+	)
 }
