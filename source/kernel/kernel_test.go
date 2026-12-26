@@ -123,15 +123,24 @@ func TestDiscoveryFailures(t *testing.T) {
 	// A directory in place of the file causes a deterministic read error.
 	require.NoError(t, os.Mkdir(modulePath, 0o755))
 
+	loadedModules, loadedErr := getLoadedModules()
 	require.NoError(t, worker.Discover())
 	assert.Equal(t, before+1, testutil.ToFloat64(counter))
 
-	// Available loaded module features must still be published.
-	flags := worker.GetFeatures().Flags
-	if loaded, ok := flags[LoadedModuleFeature]; ok {
+	// When /proc/modules is readable, both features must be published even
+	// if modules.builtin cannot be read. Use an independent expected list.
+	if loadedErr != nil {
+		t.Logf("cannot verify loaded modules: %v", loadedErr)
+	} else {
+		flags := worker.GetFeatures().Flags
+		loaded, ok := flags[LoadedModuleFeature]
+		require.True(t, ok, "loaded module feature is missing")
 		enabled, ok := flags[EnabledModuleFeature]
-		require.True(t, ok)
-		assert.Equal(t, loaded.Elements, enabled.Elements)
+		require.True(t, ok, "enabled module feature is missing")
+		for _, module := range loadedModules {
+			assert.Contains(t, loaded.Elements, module)
+			assert.Contains(t, enabled.Elements, module)
+		}
 	}
 
 	// Repeated failures increment the counter again.

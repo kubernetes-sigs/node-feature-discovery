@@ -45,7 +45,9 @@ and `operation`. It currently records the following operations:
 - `kernel`: `read_builtin_modules`
 - `local`: `read_directory`, `read_file`
 
-An absent `modules.builtin` file or `features.d` directory is not counted.
+An absent `modules.builtin` file or `features.d` directory, or a feature file
+that disappears before it can be read, is not counted. All three series are
+initialized to zero when the worker metrics registry is created.
 The counter records failed operations without changing worker readiness or
 preventing publication of available features. It is cumulative; successful
 discovery does not reset previous failure counts.

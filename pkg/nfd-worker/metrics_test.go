@@ -17,6 +17,7 @@ limitations under the License.
 package nfdworker
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -25,31 +26,46 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"sigs.k8s.io/node-feature-discovery/pkg/utils"
 	"sigs.k8s.io/node-feature-discovery/source"
 )
 
 func TestDiscoveryFailureMetricExposition(t *testing.T) {
 	counter := source.FeatureDiscoveryFailures
-	counter.WithLabelValues("test-node", "local", "read_file").Add(2)
-
-	t.Cleanup(func() {
-		counter.DeleteLabelValues("test-node", "local", "read_file")
-	})
+	node := utils.NodeName()
+	labelSets := [][2]string{
+		{"kernel", "read_builtin_modules"},
+		{"local", "read_directory"},
+		{"local", "read_file"},
+	}
+	for _, labels := range labelSets {
+		// Remove any series left by earlier tests without creating new ones.
+		counter.DeleteLabelValues(node, labels[0], labels[1])
+		t.Cleanup(func() {
+			counter.DeleteLabelValues(node, labels[0], labels[1])
+		})
+	}
 
 	registry := newMetricsRegistry()
+	scrape := func() string {
+		recorder := httptest.NewRecorder()
+		request := httptest.NewRequest(http.MethodGet, "/metrics", nil)
+		promhttp.HandlerFor(registry, promhttp.HandlerOpts{}).ServeHTTP(recorder, request)
+		require.Equal(t, http.StatusOK, recorder.Code)
+		return recorder.Body.String()
+	}
 
-	recorder := httptest.NewRecorder()
-	request := httptest.NewRequest(http.MethodGet, "/metrics", nil)
+	const metric = "nfd_worker_feature_discovery_failures_total"
+	output := scrape()
+	assert.Contains(t, output, "# TYPE "+metric+" counter")
+	for _, labels := range labelSets {
+		assert.Contains(t, output, fmt.Sprintf(
+			`%s{node=%q,operation=%q,source=%q} 0`, metric, node, labels[1], labels[0],
+		))
+	}
 
-	promhttp.HandlerFor(
-		registry, promhttp.HandlerOpts{},
-	).ServeHTTP(recorder, request)
-
-	require.Equal(t, http.StatusOK, recorder.Code)
-
-	assert.Contains(t, recorder.Body.String(),
-		"# TYPE nfd_worker_feature_discovery_failures_total counter")
-
-	assert.Contains(t, recorder.Body.String(),
-		`nfd_worker_feature_discovery_failures_total{node="test-node",operation="read_file",source="local"} 2`)
+	counter.WithLabelValues(node, "local", "read_file").Add(2)
+	assert.Contains(t, scrape(), fmt.Sprintf(
+		`%s{node=%q,operation="read_file",source="local"} 2`, metric, node,
+	))
 }

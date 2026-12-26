@@ -19,7 +19,9 @@ package local
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -275,9 +277,11 @@ func getFeaturesFromFiles() (map[string]string, map[string]string, error) {
 		lines, err := getFileContent(fileName)
 		if err != nil {
 			klog.ErrorS(err, "failed to read file", "fileName", fileName)
-			source.FeatureDiscoveryFailures.WithLabelValues(
-				utils.NodeName(), Name, "read_file",
-			).Inc()
+			if !errors.Is(err, fs.ErrNotExist) {
+				source.FeatureDiscoveryFailures.WithLabelValues(
+					utils.NodeName(), Name, "read_file",
+				).Inc()
+			}
 			continue
 		}
 

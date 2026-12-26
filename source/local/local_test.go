@@ -229,6 +229,13 @@ func TestDiscoveryFailures(t *testing.T) {
 		0o644,
 	))
 
+	// A dangling symlink exercises the same ENOENT path as a file that
+	// disappears between directory enumeration and reading its contents.
+	require.NoError(t, os.Symlink("missing-target", filepath.Join(featureFilesDir, "disappeared")))
+	require.NoError(t, worker.Discover())
+	assert.Equal(t, dirBefore+1, testutil.ToFloat64(dirCounter))
+	assert.Equal(t, fileBefore, testutil.ToFloat64(fileCounter))
+
 	badFile := filepath.Join(featureFilesDir, "bad")
 	require.NoError(t, os.Symlink("bad", badFile))
 
