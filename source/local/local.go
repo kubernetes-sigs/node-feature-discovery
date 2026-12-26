@@ -20,10 +20,11 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"k8s.io/klog/v2"
@@ -249,12 +250,24 @@ func updateFeatures(m map[string]string, lineSplit []string) {
 	}
 }
 
+// openFeatureFilesDir lists the feature files directory and opens it as a root.
+// Opening a file through the root follows relative links that stay in the
+// directory and fails for all other links.
+func openFeatureFilesDir() (*os.Root, []os.DirEntry, error) {
+	files, err := os.ReadDir(featureFilesDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	root, err := os.OpenRoot(featureFilesDir)
+	return root, files, err
+}
+
 // Read all files to get features
 func getFeaturesFromFiles() (map[string]string, map[string]string, error) {
 	features := make(map[string]string)
 	labels := make(map[string]string)
 
-	files, err := os.ReadDir(featureFilesDir)
+	root, files, err := openFeatureFilesDir()
 	if err != nil {
 		if os.IsNotExist(err) {
 			klog.InfoS("features directory does not exist", "path", featureFilesDir)
@@ -262,6 +275,7 @@ func getFeaturesFromFiles() (map[string]string, map[string]string, error) {
 		}
 		return features, labels, fmt.Errorf("unable to access %v: %w", featureFilesDir, err)
 	}
+	defer root.Close() // nolint: errcheck
 
 	for _, file := range files {
 		fileName := file.Name()
@@ -269,7 +283,11 @@ func getFeaturesFromFiles() (map[string]string, map[string]string, error) {
 		if strings.HasPrefix(fileName, ".") {
 			continue
 		}
-		lines, err := getFileContent(fileName)
+		// ignore anything but regular files and links, without opening it
+		if !file.Type().IsRegular() && file.Type() != os.ModeSymlink {
+			continue
+		}
+		lines, err := getFileContent(root, fileName)
 		if err != nil {
 			klog.ErrorS(err, "failed to read file", "fileName", fileName)
 			continue
@@ -298,31 +316,35 @@ func getFeaturesFromFiles() (map[string]string, map[string]string, error) {
 }
 
 // Read one file
-func getFileContent(fileName string) ([][]byte, error) {
-	var lines [][]byte
-
-	path := filepath.Join(featureFilesDir, fileName)
-	filestat, err := os.Stat(path)
+func getFileContent(root *os.Root, fileName string) ([][]byte, error) {
+	// A link can lead to a FIFO, and a file can turn into one after it was
+	// listed. O_NONBLOCK keeps the open from blocking on it.
+	f, err := root.OpenFile(fileName, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		klog.ErrorS(err, "failed to get filestat, skipping features file", "path", path)
-		return lines, err
+		return nil, err
+	}
+	defer f.Close() // nolint: errcheck
+
+	filestat, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !filestat.Mode().IsRegular() {
+		return nil, nil
+	}
+	if filestat.Size() > MaxFeatureFileSize {
+		return nil, fmt.Errorf("file size limit exceeded: %d bytes > %d bytes", filestat.Size(), MaxFeatureFileSize)
 	}
 
-	if filestat.Mode().IsRegular() {
-		if filestat.Size() > MaxFeatureFileSize {
-			return lines, fmt.Errorf("file size limit exceeded: %d bytes > %d bytes", filestat.Size(), MaxFeatureFileSize)
-		}
-
-		fileContent, err := os.ReadFile(path)
-
-		// Do not return any lines if an error occurred
-		if err != nil {
-			return lines, err
-		}
-		lines = bytes.Split(fileContent, []byte("\n"))
+	// The file can grow after the check above, so limit the read, too
+	fileContent, err := io.ReadAll(io.LimitReader(f, MaxFeatureFileSize+1))
+	if err != nil {
+		return nil, err
 	}
-
-	return lines, nil
+	if len(fileContent) > MaxFeatureFileSize {
+		return nil, fmt.Errorf("file size limit exceeded: read more than %d bytes", MaxFeatureFileSize)
+	}
+	return bytes.Split(fileContent, []byte("\n")), nil
 }
 
 // runNotifier returns a function that watches for fsnotify events and sends
