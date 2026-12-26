@@ -36,6 +36,9 @@ image and the host.
 
 ### Schema
 
+See the [Image Compatibility API Reference](../reference/generated-image-compatibility-api-reference.md)
+for the generated field and type reference.
+
 - **version** - *string*  
   This REQUIRED property specifies the version of the API in use.
 

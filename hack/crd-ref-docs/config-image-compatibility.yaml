@@ -1,0 +1,16 @@
+processor:
+  # Do not include unexported fields in documentation
+  ignoreUnexportedFields: true
+  # Do not include fields inherited from these types
+  ignoreFields:
+    - "TypeMeta"
+    - "ObjectMeta"
+    - "ListMeta"
+
+render:
+  # Kubernetes version for linking to upstream types
+  kubernetesVersion: "1.35"
+  knownTypes:
+    - name: GroupRule
+      package: sigs.k8s.io/node-feature-discovery/api/nfd/v1alpha1
+      link: "./generated-nfd-api-reference.md#grouprule"
