@@ -1,0 +1,9 @@
+# kubectl before v1.32 does not rename the policy in the binding, for example
+# with namePrefix. The binding would then have no effect.
+nameReference:
+- group: admissionregistration.k8s.io
+  kind: ValidatingAdmissionPolicy
+  fieldSpecs:
+  - group: admissionregistration.k8s.io
+    kind: ValidatingAdmissionPolicyBinding
+    path: spec/policyName

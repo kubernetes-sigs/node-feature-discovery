@@ -41,7 +41,16 @@ features, both as "raw" features that serve as input to
 labels directly.
 
 Note that RBAC rules must be created for each extension for them to be able to
-create and manipulate NodeFeature objects in their namespace.
+create and manipulate NodeFeature objects in their namespace. Do not use the
+service account of nfd-worker for an extension. An admission policy
+[limits it to the NodeFeature object of its own node](nfd-worker.md#nodefeature-write-access).
+
+A client that can write NodeFeature objects in a namespace that nfd-master
+watches can label any node. nfd-master watches all namespaces by default. It is
+recommended to limit it to the namespace of NFD and the namespaces of your
+extensions, with the
+[`restrictions.nodeFeatureNamespaceSelector`](../reference/master-configuration-reference.md#restrictionsnodefeaturenamespaceselector)
+configuration option.
 
 ### A NodeFeature example
 

@@ -27,7 +27,8 @@ helm install -n node-feature-discovery --create-namespace nfd {{ site.helm_oci_r
 
 ### Kustomize
 
-Alternatively, you can deploy using kubectl and kustomize:
+Alternatively, you can deploy using kubectl and kustomize on Kubernetes v1.32 or
+later:
 
 ```bash
 kubectl apply -k "https://github.com/kubernetes-sigs/node-feature-discovery/deployment/overlays/default?ref={{ site.release }}"

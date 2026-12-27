@@ -1,0 +1,60 @@
+matches the snapshot with default values on Kubernetes v1.32:
+  1: |
+    apiVersion: admissionregistration.k8s.io/v1
+    kind: ValidatingAdmissionPolicy
+    metadata:
+      labels:
+        app.kubernetes.io/instance: nfd
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: node-feature-discovery
+        app.kubernetes.io/version: v0.0.0-test
+        helm.sh/chart: node-feature-discovery-0.0.0-test
+      name: nfd-node-feature-discovery-worker-own-node
+    spec:
+      failurePolicy: Fail
+      matchConditions:
+        - expression: request.userInfo.username == 'system:serviceaccount:nfd-system:nfd-node-feature-discovery-worker'
+          name: is-nfd-worker
+      matchConstraints:
+        resourceRules:
+          - apiGroups:
+              - nfd.k8s-sigs.io
+            apiVersions:
+              - '*'
+            operations:
+              - CREATE
+              - UPDATE
+              - DELETE
+            resources:
+              - nodefeatures
+            scope: '*'
+      validations:
+        - expression: variables.workerNode != ''
+          message: nfd-worker needs a service account token that is bound to its pod and contains the name of its node
+          reason: Forbidden
+        - expression: variables.nodeFeature.metadata.name == variables.workerNode
+          messageExpression: '''nfd-worker on node '' + variables.workerNode + '' may not write NodeFeature '' + variables.nodeFeature.metadata.name'
+          reason: Forbidden
+        - expression: variables.nodeFeature.metadata.?labels[?'nfd.node.kubernetes.io/node-name'].orValue('') == variables.workerNode
+          messageExpression: '''nfd-worker on node '' + variables.workerNode + '' must set the label nfd.node.kubernetes.io/node-name to '' + variables.workerNode'
+          reason: Forbidden
+      variables:
+        - expression: request.userInfo.?extra[?'authentication.kubernetes.io/node-name'][?0].orValue('')
+          name: workerNode
+        - expression: 'request.operation == ''DELETE'' ? oldObject : object'
+          name: nodeFeature
+  2: |
+    apiVersion: admissionregistration.k8s.io/v1
+    kind: ValidatingAdmissionPolicyBinding
+    metadata:
+      labels:
+        app.kubernetes.io/instance: nfd
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: node-feature-discovery
+        app.kubernetes.io/version: v0.0.0-test
+        helm.sh/chart: node-feature-discovery-0.0.0-test
+      name: nfd-node-feature-discovery-worker-own-node
+    spec:
+      policyName: nfd-node-feature-discovery-worker-own-node
+      validationActions:
+        - Deny

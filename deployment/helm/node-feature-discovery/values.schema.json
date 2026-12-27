@@ -1137,6 +1137,23 @@
                         }
                     }
                 },
+                "nodeFeaturePolicy": {
+                    "type": "object",
+                    "properties": {
+                        "enable": {
+                            "description": "Deploy a [ValidatingAdmissionPolicy](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/) that limits nfd-worker to the NodeFeature object of its own node. `auto` deploys it on Kubernetes v1.32 and later, `true` also on v1.30 and v1.31, and `false` never. [More info](https://kubernetes-sigs.github.io/node-feature-discovery/master/usage/nfd-worker.html#nodefeature-write-access).",
+                            "type": [
+                                "string",
+                                "boolean"
+                            ],
+                            "enum": [
+                                "auto",
+                                true,
+                                false
+                            ]
+                        }
+                    }
+                },
                 "nodeSelector": {
                     "description": "[Node selector](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#nodeselector) for the nfd-worker pods.",
                     "$ref": "#/$defs/_definitions.json/definitions/io.k8s.api.core.v1.PodSpec/properties/nodeSelector",

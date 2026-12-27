@@ -89,6 +89,14 @@ roughly `ceil(1 / maxUnavailable) × per-wave pod-ready time`. With the serial
 Kubernetes default the rollout time grows linearly with node count and easily
 exceeds a 5-minute timeout on large clusters.
 
+### Admission policy for nfd-worker
+
+On Kubernetes v1.32 and later, the chart deploys a ValidatingAdmissionPolicy and
+a ValidatingAdmissionPolicyBinding by default. If you do not have permission to
+manage these cluster-scoped objects, set `worker.nodeFeaturePolicy.enable` to
+`false`. Otherwise, the upgrade fails. See
+[NodeFeature write access](https://kubernetes-sigs.github.io/node-feature-discovery/master/usage/nfd-worker.html#nodefeature-write-access).
+
 ### From v0.7 and older
 
 Please see

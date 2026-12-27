@@ -1,0 +1,71 @@
+{{- /* The default covers "helm upgrade --reuse-values" from a chart without this value. */}}
+{{- $enable := dig "nodeFeaturePolicy" "enable" "auto" .Values.worker | toString }}
+{{- $kubeVersion := eq $enable "auto" | ternary ">=1.32-0" ">=1.30-0" }}
+{{- if and .Values.worker.enable (ne $enable "false") (semverCompare $kubeVersion .Capabilities.KubeVersion.Version) }}
+{{- $serviceAccount := include "node-feature-discovery.worker.serviceAccountName" . }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ include "node-feature-discovery.fullname" . }}-worker-own-node
+  labels:
+    {{- include "node-feature-discovery.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+    - apiGroups:
+      - nfd.k8s-sigs.io
+      apiVersions:
+      - "*"
+      operations:
+      - CREATE
+      - UPDATE
+      {{- /* nfd-gc has to delete the NodeFeatures of removed nodes. */}}
+      {{- if not (and .Values.gc.enable (eq $serviceAccount (include "node-feature-discovery.gc.serviceAccountName" .))) }}
+      - DELETE
+      {{- end }}
+      resources:
+      - nodefeatures
+      scope: "*"
+  matchConditions:
+  - name: is-nfd-worker
+    expression: >-
+      request.userInfo.username == 'system:serviceaccount:{{ include "node-feature-discovery.namespace" . }}:{{ $serviceAccount }}'
+  variables:
+  # The API server puts the node of the pod in the token that the kubelet
+  # requests for it.
+  - name: workerNode
+    expression: >-
+      request.userInfo.?extra[?'authentication.kubernetes.io/node-name'][?0].orValue('')
+  - name: nodeFeature
+    expression: >-
+      request.operation == 'DELETE' ? oldObject : object
+  validations:
+  - expression: >-
+      variables.workerNode != ''
+    message: nfd-worker needs a service account token that is bound to its pod and contains the name of its node
+    reason: Forbidden
+  - expression: >-
+      variables.nodeFeature.metadata.name == variables.workerNode
+    messageExpression: >-
+      'nfd-worker on node ' + variables.workerNode +
+      ' may not write NodeFeature ' + variables.nodeFeature.metadata.name
+    reason: Forbidden
+  - expression: >-
+      variables.nodeFeature.metadata.?labels[?'nfd.node.kubernetes.io/node-name'].orValue('') == variables.workerNode
+    messageExpression: >-
+      'nfd-worker on node ' + variables.workerNode +
+      ' must set the label nfd.node.kubernetes.io/node-name to ' + variables.workerNode
+    reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ include "node-feature-discovery.fullname" . }}-worker-own-node
+  labels:
+    {{- include "node-feature-discovery.labels" . | nindent 4 }}
+spec:
+  policyName: {{ include "node-feature-discovery.fullname" . }}-worker-own-node
+  validationActions:
+  - Deny
+{{- end }}

@@ -21,7 +21,8 @@ declarative overlays on top of the base overlays in NFD.
 
 To follow the deployment instructions here,
 [kubectl](https://kubernetes.io/docs/tasks/tools/install-kubectl) v1.24 or
-later is required.
+later is required. The overlays that deploy nfd-worker need Kubernetes v1.32 or
+later, see [Older Kubernetes versions](#older-kubernetes-versions).
 
 The kustomize overlays provided in the repo can be used directly:
 
@@ -173,6 +174,35 @@ If your overlay lists the `metrics-tls` component together with the `common`
 or `topology-updater` components, list `metrics-tls` last. Those components
 create the volume lists that `metrics-tls` appends to.
 
+### Older Kubernetes versions
+
+The overlays that deploy nfd-worker include an admission policy that
+[limits its write access](../usage/nfd-worker.md#nodefeature-write-access). The
+policy is the only part of these overlays that needs Kubernetes v1.32 or later.
+To deploy NFD on an older version, use [Helm](helm.md), or create your own
+overlay that leaves the policy out:
+
+```yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+- https://github.com/kubernetes-sigs/node-feature-discovery/deployment/overlays/default?ref={{ site.release }}
+
+patches:
+- target:
+    group: admissionregistration.k8s.io
+  patch: |
+    $patch: delete
+    kind: ValidatingAdmissionPolicy
+    metadata:
+      name: nfd-worker-own-node
+```
+
+> **NOTE:** The policy applies to service accounts with the name `nfd-worker`. If
+> your overlay renames the service account, for example with `namePrefix`, patch
+> the match condition of the policy as well. Otherwise, the policy has no effect.
+
 ## Uninstallation
 
 Simplest way is to invoke `kubectl delete` on the overlay that was used for
@@ -194,6 +224,7 @@ kubectl -n $NFD_NS delete sa nfd-master nfd-worker nfd-gc
 kubectl -n $NFD_NS delete role,rolebinding nfd-worker
 kubectl delete clusterrole nfd-master nfd-gc
 kubectl delete clusterrolebinding nfd-master nfd-gc
+kubectl delete validatingadmissionpolicy,validatingadmissionpolicybinding nfd-worker-own-node
 ```
 
 This leaves the nfd-master and nfd-worker ConfigMaps (their names have a hash

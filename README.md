@@ -28,7 +28,8 @@ NFD runs three components:
 
 ## Quick start
 
-> Requires Kubernetes v1.24 or later.
+> Requires Kubernetes v1.24 or later. The Kustomize overlay requires v1.32 or
+> later.
 
 ### Helm
 

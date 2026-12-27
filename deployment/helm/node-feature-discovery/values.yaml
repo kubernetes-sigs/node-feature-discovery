@@ -752,6 +752,13 @@ worker:
     # -- Create [RBAC](https://kubernetes.io/docs/reference/access-authn-authz/rbac/) configuration for nfd-worker.
     # @section -- NFD-Worker
     create: true
+  nodeFeaturePolicy:
+    # @schema type: [string, boolean]; enum: [auto, true, false]
+    # -- Deploy a [ValidatingAdmissionPolicy](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/) that limits nfd-worker to the NodeFeature object of its own node.
+    # `auto` deploys it on Kubernetes v1.32 and later, `true` also on v1.30 and v1.31, and `false` never.
+    # [More info](https://kubernetes-sigs.github.io/node-feature-discovery/master/usage/nfd-worker.html#nodefeature-write-access).
+    # @section -- NFD-Worker
+    enable: auto
 
   # Allow users to mount the hostPath /usr/src, useful for RHCOS on s390x
   # Does not work on systems without /usr/src AND a read-only /usr, such as Talos
