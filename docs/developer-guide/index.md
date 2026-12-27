@@ -187,6 +187,17 @@ them with:
 helm unittest -u deployment/helm/node-feature-discovery/
 ```
 
+The tests in `test/envtest/` deploy the Kustomize overlays and the Helm chart to
+a real kube-apiserver, without a cluster. They need `helm`. Run them with:
+
+```bash
+make test-envtest
+```
+
+This downloads kube-apiserver, etcd and kubectl with
+[setup-envtest](https://book.kubebuilder.io/reference/envtest) if they are not
+installed yet.
+
 End-to-end tests are built on top of the e2e test framework of Kubernetes, and,
 they required a cluster to run them on. For running the tests on your test
 cluster you need to specify the kubeconfig to be used:
