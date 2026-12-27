@@ -46,7 +46,9 @@ Please do not remove items from the checklist
       builder and base images) into this issue:
       `hack/verify-release-artifacts.sh -c -f node-feature-discovery-chart-${VERSION#v}.tgz $VERSION`
 - [ ] Submit a PR against [k8s.io](https://github.com/kubernetes/k8s.io), updating `registry.k8s.io/images/k8s-staging-nfd/images.yaml` to promote **both** the container images (full and minimal variants) **and** the Helm chart digest (the `charts/node-feature-discovery` dmap must also be updated with the new version's digest) to production
-- [ ] Wait for the PR to be merged and verify that the container images (`registry.k8s.io/nfd/node-feature-discovery:$VERSION`) and the Helm chart (`helm pull oci://registry.k8s.io/nfd/charts/node-feature-discovery --version $VERSION`) are available, with the image digests recorded above: `hack/verify-release-artifacts.sh -f node-feature-discovery-chart-${VERSION#v}.tgz $VERSION`
+- [ ] Wait for the PR to be merged and verify that the container images (`registry.k8s.io/nfd/node-feature-discovery:$VERSION`) and the Helm chart (`helm pull oci://registry.k8s.io/nfd/charts/node-feature-discovery --version $VERSION`) are available, with the image digests recorded above and signed by the Kubernetes image promoter: `hack/verify-release-artifacts.sh -f node-feature-discovery-chart-${VERSION#v}.tgz $VERSION`
+  - If only a promoter signature is missing, run this again later. The promoter signs the images after it copies them,
+    and the Kubernetes job `periodic-release-verify-image-signatures` adds missing signatures
 - [ ] Publish the draft release prepared at the [Github releases page](https://github.com/kubernetes-sigs/node-feature-discovery/releases)
       which will also trigger a Helm repo index update to add the latest release
 - [ ] Wait for the index update, and run `hack/verify-release-artifacts.sh $VERSION` as a one-shot check of all release artifacts

@@ -38,13 +38,15 @@ Usage: $this [-h] [-c] [-f CHART] VERSION
 Options:
   -h        show this help and exit
   -c        check a release candidate, or a release before its promotion: only
-            the staging images and CHART. Needs -f.
+            the staging images and CHART. Needs -f. Staging images have no
+            signature, because the promotion adds it.
   -f CHART  check the signature of this chart file, with its .prov file next to
             it, instead of 4 and 5, which need a published GitHub release
 
 Runs these checks for VERSION and exits non-zero if any of them fail:
   1. container images on registry.k8s.io (default, minimal, full), with the
-     same digests as in the staging registry
+     same digests as in the staging registry, and signed by the Kubernetes
+     image promoter
   2. the binaries in those images, on every platform: Go version, version
      stamp, and modules with a known vulnerability that has a fix
   3. the OCI Helm chart on registry.k8s.io
@@ -86,13 +88,14 @@ else
 fi
 
 missing_tools=""
-for tool in crane curl go govulncheck helm jq tar; do
+for tool in cosign crane curl go govulncheck helm jq tar; do
   command -v "$tool" >/dev/null 2>&1 || missing_tools+=" ${tool}"
 done
 if [[ -n "$missing_tools" ]]; then
   cat >&2 <<EOF
 ERROR: missing tools:${missing_tools}
-Two of the tools come from Go modules:
+Three of the tools come from Go modules:
+  go install github.com/sigstore/cosign/v3/cmd/cosign@latest
   go install github.com/google/go-containerregistry/cmd/crane@latest
   go install golang.org/x/vuln/cmd/govulncheck@latest
 EOF
@@ -107,6 +110,9 @@ chart_oci_ref="oci://registry.k8s.io/nfd/charts/node-feature-discovery"
 gh_pages_index_url="https://kubernetes-sigs.github.io/node-feature-discovery/charts/index.yaml"
 gh_release_download_url="https://github.com/kubernetes-sigs/node-feature-discovery/releases/download/${tag}"
 keyring="${repo_root}/hack/release-keyring.gpg"
+# https://kubernetes.io/docs/tasks/administer-cluster/verify-signed-artifacts/
+promoter="krel-trust@k8s-releng-prod.iam.gserviceaccount.com"
+promoter_issuer="https://accounts.google.com"
 # A go.mod without a toolchain line stands for the version in its go line.
 min_go_version="$(go mod edit -json "${repo_root}/go.mod" | jq -r '.Toolchain // "go\(.Go)"')"
 
@@ -204,6 +210,25 @@ build_inputs() {
   done
 }
 
+# check_promoter_signature SUBJECT REF
+# Checks that the Kubernetes image promoter signed REF, an image with its digest.
+check_promoter_signature() {
+  local name="promoter signature $1" output
+  local args=(--certificate-identity "$promoter" --certificate-oidc-issuer "$promoter_issuer" "$2")
+  # The promoter signs in the older of cosign's two formats. cosign 3 needs
+  # --new-bundle-format=false to check it, because the image also has records in
+  # the newer format. The second call is for cosign 2.2 to 2.4, which do not
+  # know that option, and for signatures in the newer format.
+  # cosign 2.6.3 to 2.6.6 check the promoter's signed record of the promotion
+  # instead, and 3.0 to 3.1.5 fall back to it. It names the same digest.
+  if output="$(cosign verify --new-bundle-format=false "${args[@]}" 2>&1 || cosign verify "${args[@]}" 2>&1)"; then
+    record "$name" "PASS" "by ${promoter}"
+  else
+    echo "${name}: ${output}" >&2
+    record "$name" "FAIL" "could not verify a signature by ${promoter}, see the cosign errors above"
+  fi
+}
+
 # check_image_repo NAME TAGS VERSION_SYMBOL BINARY...
 # Checks the images NAME:TAG for each of the space-separated TAGS. BINARY is a
 # path in the image, and VERSION_SYMBOL is the Go variable that the build sets
@@ -238,6 +263,9 @@ check_image_repo() {
     [[ " ${checked} " != *" ${digest} "* ]] || continue
     checked+=" ${digest}"
 
+    if [[ -z "$candidate" ]]; then
+      check_promoter_signature "$subject" "${repo}@${digest}"
+    fi
     index="$(crane manifest "${repo}@${digest}")" || index="{}"
     if build_inputs "$repo" "$index" >>"${workdir}/inputs"; then
       record "build inputs ${subject}" "PASS"
@@ -352,7 +380,7 @@ if [[ -s "${workdir}/digests" ]]; then
 fi
 
 if [[ -n "$candidate" ]]; then
-  echo "Not checked (-c): everything on registry.k8s.io, the gh-pages index and the GitHub release assets"
+  echo "Not checked (-c): image signatures, everything on registry.k8s.io, the gh-pages index and the GitHub release assets"
 elif [[ -n "$chart" ]]; then
   echo "Not checked (-f): the gh-pages index and the GitHub release assets"
 fi
