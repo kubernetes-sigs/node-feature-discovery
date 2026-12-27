@@ -76,6 +76,12 @@ func New(args *Args) (NfdGarbageCollector, error) {
 		return nil, err
 	}
 
+	// time.NewTicker panics on a non-positive interval, and periodicGC would
+	// only reach it after the informers are up.
+	if args.GCPeriod <= 0 {
+		return nil, fmt.Errorf("-gc-interval must be greater than zero, got %s", args.GCPeriod)
+	}
+
 	kubeconfig, err := utils.GetKubeconfig(args.Kubeconfig)
 	if err != nil {
 		return nil, err

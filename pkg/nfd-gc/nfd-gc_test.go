@@ -47,6 +47,17 @@ func TestNewRejectsHalfTLSPair(t *testing.T) {
 	}
 }
 
+func TestNewRejectsNonPositiveGCInterval(t *testing.T) {
+	for _, period := range []time.Duration{0, -time.Second, -time.Hour} {
+		t.Run(period.String(), func(t *testing.T) {
+			_, err := New(&Args{GCPeriod: period})
+			if err == nil || !strings.Contains(err.Error(), "-gc-interval") {
+				t.Fatalf("New() with GCPeriod %v = %v, want an error naming -gc-interval", period, err)
+			}
+		})
+	}
+}
+
 func TestNRTGC(t *testing.T) {
 	Convey("When theres is old NRT ", t, func() {
 		gc := newMockGC(nil, []string{"node1"})
