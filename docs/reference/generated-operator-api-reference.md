@@ -87,15 +87,15 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `operand` _[OperandSpec](#operandspec)_ |  |  |  |
-| `topologyUpdater` _boolean_ | Deploy the NFD-Topology-Updater<br />NFD-Topology-Updater is a daemon responsible for examining allocated<br />resources on a worker node to account for resources available to be<br />allocated to new pod on a per-zone basis<br />https://kubernetes-sigs.github.io/node-feature-discovery/master/get-started/introduction.html#nfd-topology-updater |  |  |
-| `instance` _string_ | Instance name. Used to separate annotation namespaces for<br />multiple parallel deployments. |  |  |
+| `operand` _[OperandSpec](#operandspec)_ |  |  | Optional: \{\} <br /> |
+| `topologyUpdater` _boolean_ | Deploy the NFD-Topology-Updater<br />NFD-Topology-Updater is a daemon responsible for examining allocated<br />resources on a worker node to account for resources available to be<br />allocated to new pod on a per-zone basis<br />https://kubernetes-sigs.github.io/node-feature-discovery/master/get-started/introduction.html#nfd-topology-updater |  | Optional: \{\} <br /> |
+| `instance` _string_ | Instance name. Used to separate annotation namespaces for<br />multiple parallel deployments. |  | Optional: \{\} <br /> |
 | `extraLabelNs` _string array_ | ExtraLabelNs defines the list of of allowed extra label namespaces<br />By default, only allow labels in the default `feature.node.kubernetes.io` label namespace |  | Optional: \{\} <br /> |
 | `resourceLabels` _string array_ | ResourceLabels is ignored. nfd-master removed its -resource-labels<br />flag in NFD v0.17.0; publish extended resources with a<br />NodeFeatureRule (extendedResources) instead. |  | Optional: \{\} <br /> |
 | `labelWhiteList` _string_ | LabelWhiteList defines a regular expression<br />for filtering feature labels based on their name.<br />Each label must match against the given reqular expression in order to be published. |  | Optional: \{\} <br /> |
-| `workerConfig` _[ConfigMap](#configmap)_ | WorkerConfig describes configuration options for the NFD<br />worker. |  |  |
-| `prunerOnDelete` _boolean_ | PruneOnDelete defines whether the NFD-master prune should be<br />enabled or not. If enabled, the Operator will deploy an NFD-Master prune<br />job that will remove all NFD labels (and other NFD-managed assets such<br />as annotations, extended resources and taints) from the cluster nodes. |  |  |
-| `enableTaints` _boolean_ | EnableTaints enables the enable the experimental tainting feature<br />This allows keeping nodes with specialized hardware away from running general workload i<br />and instead leave them for workloads that need the specialized hardware. |  |  |
+| `workerConfig` _[ConfigMap](#configmap)_ | WorkerConfig describes configuration options for the NFD<br />worker. |  | Optional: \{\} <br /> |
+| `prunerOnDelete` _boolean_ | PruneOnDelete defines whether the NFD-master prune should be<br />enabled or not. If enabled, the Operator will deploy an NFD-Master prune<br />job that will remove all NFD labels (and other NFD-managed assets such<br />as annotations, extended resources and taints) from the cluster nodes. |  | Optional: \{\} <br /> |
+| `enableTaints` _boolean_ | EnableTaints enables the enable the experimental tainting feature<br />This allows keeping nodes with specialized hardware away from running general workload i<br />and instead leave them for workloads that need the specialized hardware. |  | Optional: \{\} <br /> |
 
 
 #### NodeFeatureDiscoveryStatus
@@ -111,7 +111,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.35/#condition-v1-meta) array_ | Conditions represents the latest available observations of current state. |  |  |
+| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.35/#condition-v1-meta) array_ | Conditions represents the latest available observations of current state. |  | Optional: \{\} <br /> |
 
 
 #### OperandSpec
@@ -135,7 +135,7 @@ _Appears in:_
 | `workerEnvs` _[EnvVar](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.35/#envvar-v1-core) array_ | WorkerEnv defines environment variables to be added to the worker Daemonset |  |  |
 | `masterEnvs` _[EnvVar](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.35/#envvar-v1-core) array_ | MasterEnv defines environment variables to be added to the master deployment |  |  |
 | `workerPriorityClassName` _string_ | WorkerPriorityClassName allows setting a specific priority class for the worker pods |  |  |
-| `workerSecurityContext` _[WorkerSecurityContext](#workersecuritycontext)_ | WorkerSecurityContext sets the AppArmor profile and SELinux options of<br />the nfd-worker container, for nodes that confine it with a custom<br />AppArmor profile or SELinux policy. The operator always applies its own<br />worker security context (non-root, read-only root filesystem, no<br />privilege escalation, all capabilities dropped, RuntimeDefault seccomp)<br />and adds only the fields set here; no other securityContext field can<br />be set. Values that can turn confinement off, listed on each<br />field, are rejected by API admission validation. The operator<br />also checks these values during reconciliation: it logs an error<br />and does not create or update the worker DaemonSet until the<br />value changes. |  |  |
+| `workerSecurityContext` _[WorkerSecurityContext](#workersecuritycontext)_ | WorkerSecurityContext sets the AppArmor profile and SELinux options of<br />the nfd-worker container, for nodes that confine it with a custom<br />AppArmor profile or SELinux policy. The operator always applies its own<br />worker security context (non-root, read-only root filesystem, no<br />privilege escalation, all capabilities dropped, RuntimeDefault seccomp)<br />and adds only the fields set here; no other securityContext field can<br />be set. Values that can turn confinement off, listed on each<br />field, are rejected by API admission validation. The operator<br />also checks these values during reconciliation: it logs an error<br />and does not create or update the worker DaemonSet until the<br />value changes. |  | Optional: \{\} <br /> |
 
 
 #### WorkerSecurityContext
@@ -152,5 +152,5 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `appArmorProfile` _[AppArmorProfile](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.35/#apparmorprofile-v1-core)_ | AppArmorProfile is the AppArmor profile of the nfd-worker container,<br />e.g. type Localhost with the name of a profile loaded on every node<br />the worker runs on. It needs Kubernetes 1.30 or later. The operator<br />refuses type Unconfined and Localhost profile names that the kernel<br />can resolve to its built-in unconfined profile: a prefix of<br />"unconfined" such as "u", and a name that starts with "&" or ":" or<br />contains "//&", after one leading "localhost/" is removed. It does<br />not detect a loaded profile in unconfined or complain mode. |  |  |
-| `seLinuxOptions` _[SELinuxOptions](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.35/#selinuxoptions-v1-core)_ | SELinuxOptions is the SELinux context of the nfd-worker container.<br />The operator refuses the types spc_t and unconfined_t, and a ":" in<br />user, role or type. |  |  |
+| `appArmorProfile` _[AppArmorProfile](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.35/#apparmorprofile-v1-core)_ | AppArmorProfile is the AppArmor profile of the nfd-worker container,<br />e.g. type Localhost with the name of a profile loaded on every node<br />the worker runs on. It needs Kubernetes 1.30 or later. The operator<br />refuses type Unconfined and Localhost profile names that the kernel<br />can resolve to its built-in unconfined profile: a prefix of<br />"unconfined" such as "u", and a name that starts with "&" or ":" or<br />contains "//&", after one leading "localhost/" is removed. It does<br />not detect a loaded profile in unconfined or complain mode. |  | Optional: \{\} <br /> |
+| `seLinuxOptions` _[SELinuxOptions](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.35/#selinuxoptions-v1-core)_ | SELinuxOptions is the SELinux context of the nfd-worker container.<br />The operator refuses the types spc_t and unconfined_t, and a ":" in<br />user, role or type. |  | Optional: \{\} <br /> |
