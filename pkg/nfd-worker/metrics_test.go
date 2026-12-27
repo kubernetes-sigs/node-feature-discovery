@@ -32,6 +32,7 @@ import (
 
 func TestDiscoveryFailureMetricExposition(t *testing.T) {
 	counter := source.FeatureDiscoveryFailures
+	t.Setenv("NODE_NAME", "fake-node")
 	node := utils.NodeName()
 	labelSets := [][2]string{
 		{"kernel", "read_builtin_modules"},
