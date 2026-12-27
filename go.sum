@@ -177,8 +177,8 @@ github.com/google/go-cmp v0.7.0/go.mod h1:pXiqmnSA92OHEEa9HXL2W4E7lf9JzCmGVUdgjX
 github.com/google/gofuzz v1.0.0/go.mod h1:dBl0BpW6vV/+mYPU4Po3pmUjxk6FQPldtuIdl/M65Eg=
 github.com/google/gofuzz v1.2.0 h1:xRy4A+RhZaiKjJ1bPfwQ8sedCA+YS2YcCHW6ec7JMi0=
 github.com/google/gofuzz v1.2.0/go.mod h1:dBl0BpW6vV/+mYPU4Po3pmUjxk6FQPldtuIdl/M65Eg=
-github.com/google/pprof v0.0.0-20261207092506-5fc685c84086 h1:/TMHBw5BY5bamucwagl3SB8jhi9AVZ1OG18bHLyLoY0=
-github.com/google/pprof v0.0.0-20261207092506-5fc685c84086/go.mod h1:yUo1AMMpsPIDFGuwDK8nLcf8+vvAd5l2O6JDZ6hpwrM=
+github.com/google/pprof v0.0.0-20261213200306-ca7c90aa472b h1:G+b90VS1nyca4ZPJMNtUHO9VEue9bFx0pa90Diwj8Ac=
+github.com/google/pprof v0.0.0-20261213200306-ca7c90aa472b/go.mod h1:yUo1AMMpsPIDFGuwDK8nLcf8+vvAd5l2O6JDZ6hpwrM=
 github.com/google/uuid v1.6.0 h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=
 github.com/google/uuid v1.6.0/go.mod h1:TIyPZe4MgqvfeYDBFedMoGGpEw/LqOeaOT+nhxU+yHo=
 github.com/gopherjs/gopherjs v1.17.2 h1:fQnZVsXk8uxXIStYb0N4bGk7jeyTalG/wsZjQ25dO0g=
@@ -291,10 +291,10 @@ github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 h1:C3w9PqII01/Oq
 github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822/go.mod h1:+n7T8mK8HuQTcFwEeznm/DIxMOiR9yIdICNftLE1DvQ=
 github.com/norwoodj/helm-docs v1.16.1 h1:dSl4XwmLfDHwdWUIBMykn9LkPCasvrXYF4lc/A79CLI=
 github.com/norwoodj/helm-docs v1.16.1/go.mod h1:E2+IJFmLak3YX5jamxryawqZdSFtN4MNDYpZWpoDi+U=
-github.com/onsi/ginkgo/v2 v2.37.0 h1:BvjLVnxfyeQIBZDHuKXMpbW/rJWfegBxsGkw7n04mTA=
-github.com/onsi/ginkgo/v2 v2.37.0/go.mod h1:kkLpw3y0uKVZHejGixkC77HvXTQt25F6RaUIKHQym4I=
-github.com/onsi/gomega v1.46.0 h1:THQwhe8LC6x+lXVH2YVke5asCzNQstAtRQ4YDyWmRks=
-github.com/onsi/gomega v1.46.0/go.mod h1:1AlNjg7LlWHAPZ1sb4dQZajlE80od5Z2gJzxToZVsxk=
+github.com/onsi/ginkgo/v2 v2.40.2 h1:qWcbcCGgut+374AZTtMeuQlyrbIALqsgQ/Mt07Ci0yI=
+github.com/onsi/ginkgo/v2 v2.40.2/go.mod h1:DT/+EFpB5qnMjbiNcNlC3JmV9eyevTF2S54dNGLOaAQ=
+github.com/onsi/gomega v1.47.2 h1:5DWkb1upvyGLIJ0dUJyhbhyY/GnuT3yrR4uYpmyRhLU=
+github.com/onsi/gomega v1.47.2/go.mod h1:1AlNjg7LlWHAPZ1sb4dQZajlE80od5Z2gJzxToZVsxk=
 github.com/opencontainers/cgroups v0.1.2 h1:2qU8ADgdwHe2uUU34mF4fyHbOWUbbsE1WO2xCaTyc1I=
 github.com/opencontainers/cgroups v0.1.2/go.mod h1:poXtN186fXDk0JyEZpB7wUaxMg83TYwp1Xreeq/eu+8=
 github.com/opencontainers/go-digest v1.0.0 h1:apOUWs51W5PlhuyGyz9FCeeBIOUDA/6nW8Oi/yOhh5U=
