@@ -1,8 +1,9 @@
 ARG BUILDER_IMAGE
 ARG BASE_IMAGE_DEBUG
 ARG BASE_IMAGE_PROD
-# Build the manager binary
-FROM ${BUILDER_IMAGE} AS builder
+# Build the manager binary on the build host and cross-compile it for the
+# target platform. The binary is CGO-free, so it needs no cross toolchain.
+FROM --platform=$BUILDPLATFORM ${BUILDER_IMAGE} AS builder
 
 WORKDIR /workspace
 # Copy the Go Modules manifests
@@ -16,7 +17,8 @@ RUN go mod download
 # Build
 COPY . .
 ARG VERSION
-RUN make build-operator VERSION="${VERSION}"
+ARG TARGETARCH
+RUN GOARCH="${TARGETARCH}" make build-operator VERSION="${VERSION}"
 
 # Debug image for running the operator
 FROM ${BASE_IMAGE_DEBUG} AS debug

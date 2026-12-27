@@ -273,6 +273,7 @@ generate-operator: controller-gen mockgen
 	PATH=$(PROJECT_DIR)/bin:$$PATH $(GO_CMD) generate $(OPERATOR_PACKAGES)
 
 .PHONY: image-operator image-debug-operator push-operator push-debug-operator
+.PHONY: image-all-operator push-all-operator
 image-operator:
 	$(IMAGE_BUILD_CMD) $(OPERATOR_IMAGE_BUILD_ARGS) --target prod \
 	    -t $(OPERATOR_IMAGE_TAG) \
@@ -292,6 +293,14 @@ push-operator:
 push-debug-operator:
 	$(IMAGE_PUSH_CMD) $(OPERATOR_IMAGE_TAG)-debug
 	for tag in $(OPERATOR_IMAGE_EXTRA_TAGS); do $(IMAGE_PUSH_CMD) $$tag-debug; done
+
+# Build the prod image for IMAGE_ALL_PLATFORMS, as image-all and push-all do for
+# the operand. Only push-all-operator pushes it.
+image-all-operator push-all-operator: ensure-buildx
+	$(IMAGE_BUILDX_CMD) $(if $(filter push-%,$@),--push) $(OPERATOR_IMAGE_BUILD_ARGS) --target prod \
+	    -t $(OPERATOR_IMAGE_TAG) \
+	    $(foreach tag,$(OPERATOR_IMAGE_EXTRA_TAGS),-t $(tag)) \
+	    $(IMAGE_BUILD_EXTRA_OPTS) ./
 
 .PHONY: install-operator uninstall-operator
 install-operator: manifests-operator kustomize
