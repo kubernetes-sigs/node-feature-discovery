@@ -49,6 +49,7 @@ nfd-gc -list-size=100
 ### -gc-interval
 
 The `-gc-interval` specifies the interval between periodic garbage collector runs.
+It must be greater than zero.
 
 Default: 1h
 
