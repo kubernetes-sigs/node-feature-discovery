@@ -20,6 +20,9 @@ configuration and updates of NFD using a specific NodeFeatureDiscovery custom
 resource. This also provides good support for managing NFD as a dependency of
 other operators.
 
+See the [NFD Operator API Reference](../reference/generated-operator-api-reference.md)
+for the complete NodeFeatureDiscovery API field reference.
+
 ## Deployment
 
 Deployment using the
