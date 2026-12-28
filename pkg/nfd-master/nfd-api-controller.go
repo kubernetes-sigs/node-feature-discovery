@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -345,15 +346,30 @@ func (c *nfdController) addNodeFeatureRuleInformer(informerFactory nfdinformers.
 			klog.V(2).InfoS("NodeFeatureRule updated", "nodefeaturerule", klog.KObj(newObject.(metav1.Object)))
 			c.updateAllNodes()
 		},
-		DeleteFunc: func(object any) {
-			klog.V(2).InfoS("NodeFeatureRule deleted", "nodefeaturerule", klog.KObj(object.(metav1.Object)))
-			c.updateAllNodes()
-		},
+		DeleteFunc: c.onNodeFeatureRuleDelete,
 	}); err != nil {
 		return err
 	}
 	c.ruleLister = nodeFeatureRuleInformer.Lister()
 	return nil
+}
+
+func (c *nfdController) onNodeFeatureRuleDelete(obj any) {
+	// obj may be a DeletedFinalStateUnknown if the watch was missed
+	if deletedFinalStateUnknown, ok := obj.(cache.DeletedFinalStateUnknown); ok {
+		klog.V(2).InfoS("found stale NodeFeatureRule object", "object", obj)
+		obj = deletedFinalStateUnknown.Obj
+	}
+
+	nfr, ok := obj.(*nfdv1alpha1.NodeFeatureRule)
+	if !ok {
+		klog.ErrorS(fmt.Errorf("unexpected object type %T", obj), "cannot convert object to NodeFeatureRule")
+		return
+	}
+
+	klog.V(2).InfoS("NodeFeatureRule deleted", "nodefeaturerule", klog.KObj(nfr))
+	nfrProcessingTime.DeletePartialMatch(prometheus.Labels{"name": nfr.Name})
+	c.updateAllNodes()
 }
 
 // addNodeFeatureGroupInformer registers the informer and event handlers for

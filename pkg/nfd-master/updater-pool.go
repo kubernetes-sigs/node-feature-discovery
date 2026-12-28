@@ -65,7 +65,7 @@ func (u *updaterPool) processNodeUpdateRequest(cli k8sclient.Interface) bool {
 		// Clean up any stale tracking data for this non-existent node.
 		// This prevents memory leaks when nodes are deleted from the cluster.
 		u.nfdMaster.consumePendingDelete(nodeName)
-		u.nfdMaster.clearNodeProcessedOnce(nodeName)
+		u.nfdMaster.forgetNode(nodeName)
 		u.queue.Forget(nodeName)
 		return true
 	}
