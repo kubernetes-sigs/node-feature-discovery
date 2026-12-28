@@ -169,6 +169,20 @@ func (mr *MocknodeFeatureDiscoveryHelperAPIMockRecorder) hasFinalizer(nfdInstanc
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "hasFinalizer", reflect.TypeOf((*MocknodeFeatureDiscoveryHelperAPI)(nil).hasFinalizer), nfdInstance)
 }
 
+// markActive mocks base method.
+func (m *MocknodeFeatureDiscoveryHelperAPI) markActive(ctx context.Context, instance *v1.NodeFeatureDiscovery) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "markActive", ctx, instance)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// markActive indicates an expected call of markActive.
+func (mr *MocknodeFeatureDiscoveryHelperAPIMockRecorder) markActive(ctx, instance any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "markActive", reflect.TypeOf((*MocknodeFeatureDiscoveryHelperAPI)(nil).markActive), ctx, instance)
+}
+
 // removeFinalizer mocks base method.
 func (m *MocknodeFeatureDiscoveryHelperAPI) removeFinalizer(ctx context.Context, instance *v1.NodeFeatureDiscovery) error {
 	m.ctrl.T.Helper()

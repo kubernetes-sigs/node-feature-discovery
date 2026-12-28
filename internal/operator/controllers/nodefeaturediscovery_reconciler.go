@@ -51,6 +51,11 @@ const (
 	// takeoverCheckInterval is how often an NFD CR that waits for the active
 	// instance of its namespace checks whether it can take over.
 	takeoverCheckInterval = 30 * time.Second
+
+	// activeInstanceAnnotation marks the active instance of a namespace while it
+	// is being deleted. Its nfd-master, which says the same, is gone before
+	// pruning starts.
+	activeInstanceAnnotation = "nfd.kubernetes.io/active-instance"
 )
 
 // NodeFeatureDiscoveryReconciler reconciles a NodeFeatureDiscovery object
@@ -124,28 +129,44 @@ func (r *nodeFeatureDiscoveryReconciler) Reconcile(ctx context.Context, nfdInsta
 	res := ctrl.Result{}
 	logger := ctrl.LoggerFrom(ctx).WithValues("instance namespace", nfdInstance.Namespace, "instance name", nfdInstance.Name)
 
-	if nfdInstance.DeletionTimestamp != nil {
-		// NFD CR is being deleted
-		err := r.helper.finalizeComponents(ctx, nfdInstance)
-		if err != nil {
-			return res, fmt.Errorf("failed to finalize components for %s/%s: %w", nfdInstance.Namespace, nfdInstance.Name, err)
-		}
-		done, err := r.helper.handlePrune(ctx, nfdInstance)
-		if err != nil {
-			return res, fmt.Errorf("failed to handle pruning for %s/%s: %w", nfdInstance.Namespace, nfdInstance.Name, err)
-		}
-		if !done {
-			// reconcile will be called again when prune job has been completed
-			return res, nil
-		}
-		return res, r.helper.removeFinalizer(ctx, nfdInstance)
-	}
-
 	active, err := r.helper.activeInstance(ctx, nfdInstance)
 	if err != nil {
 		return res, fmt.Errorf("failed to find the active instance for %s/%s: %w", nfdInstance.Namespace, nfdInstance.Name, err)
 	}
-	if active != nil && active.UID != nfdInstance.UID {
+	isActive := active != nil && active.UID == nfdInstance.UID
+
+	if nfdInstance.DeletionTimestamp != nil {
+		// NFD CR is being deleted
+		if isActive && !isMarkedActive(nfdInstance) {
+			if err := r.helper.markActive(ctx, nfdInstance); err != nil {
+				return res, fmt.Errorf("failed to mark %s/%s as the active instance: %w", nfdInstance.Namespace, nfdInstance.Name, err)
+			}
+			// The update triggers the next pass, which deletes the components. The
+			// cache has the mark by then, so no later pass can miss it.
+			return res, nil
+		}
+		err := r.helper.finalizeComponents(ctx, nfdInstance)
+		if err != nil {
+			return res, fmt.Errorf("failed to finalize components for %s/%s: %w", nfdInstance.Namespace, nfdInstance.Name, err)
+		}
+		// Pruning strips the NFD labels from every node, so it is up to the
+		// instance whose nfd-master put them there.
+		if isActive {
+			done, err := r.helper.handlePrune(ctx, nfdInstance)
+			if err != nil {
+				return res, fmt.Errorf("failed to handle pruning for %s/%s: %w", nfdInstance.Namespace, nfdInstance.Name, err)
+			}
+			if !done {
+				// reconcile will be called again when prune job has been completed
+				return res, nil
+			}
+		} else if nfdInstance.Spec.PruneOnDelete {
+			logger.Info("not pruning, this is not the active instance in the namespace")
+		}
+		return res, r.helper.removeFinalizer(ctx, nfdInstance)
+	}
+
+	if active != nil && !isActive {
 		logger.Info("another instance is active in the namespace", "active instance", active.Name)
 		if err := r.helper.removeFinalizer(ctx, nfdInstance); err != nil {
 			return res, fmt.Errorf("failed to remove finalizer from %s/%s: %w", nfdInstance.Namespace, nfdInstance.Name, err)
@@ -197,6 +218,7 @@ func (r *nodeFeatureDiscoveryReconciler) Reconcile(ctx context.Context, nfdInsta
 
 type nodeFeatureDiscoveryHelperAPI interface {
 	activeInstance(ctx context.Context, nfdInstance *nfdv1.NodeFeatureDiscovery) (*nfdv1.NodeFeatureDiscovery, error)
+	markActive(ctx context.Context, instance *nfdv1.NodeFeatureDiscovery) error
 	finalizeComponents(ctx context.Context, nfdInstance *nfdv1.NodeFeatureDiscovery) error
 	hasFinalizer(nfdInstance *nfdv1.NodeFeatureDiscovery) bool
 	setFinalizer(ctx context.Context, instance *nfdv1.NodeFeatureDiscovery) error
@@ -269,15 +291,22 @@ func (nfdh *nodeFeatureDiscoveryHelper) createOrPatch(ctx context.Context, nfdIn
 // nfdInstance: the one that controls nfd-master. It returns nil if nfd-master
 // belongs to something else.
 //
-// Without an nfd-master, a CR that holds the finalizer is the active one,
-// because it controlled nfd-master before and may still be pruning. If there is
-// none, the oldest CR is next.
+// Without an nfd-master, it is the CR that most likely controlled it before,
+// because that one may still be pruning. If none did, the oldest CR is next.
 func (nfdh *nodeFeatureDiscoveryHelper) activeInstance(ctx context.Context, nfdInstance *nfdv1.NodeFeatureDiscovery) (*nfdv1.NodeFeatureDiscovery, error) {
 	master, err := nfdh.deploymentAPI.GetDeployment(ctx, nfdInstance.Namespace, "nfd-master")
 	if client.IgnoreNotFound(err) != nil {
 		return nil, fmt.Errorf("failed to get master deployment: %w", err)
 	}
 	masterExists := err == nil
+
+	var pruneJob *batchv1.Job
+	if !masterExists {
+		pruneJob, err = nfdh.jobAPI.GetJob(ctx, nfdInstance.Namespace, "nfd-prune")
+		if client.IgnoreNotFound(err) != nil {
+			return nil, fmt.Errorf("failed to get nfd-prune job: %w", err)
+		}
+	}
 
 	instances := nfdv1.NodeFeatureDiscoveryList{}
 	if err := nfdh.client.List(ctx, &instances, client.InNamespace(nfdInstance.Namespace)); err != nil {
@@ -295,7 +324,7 @@ func (nfdh *nodeFeatureDiscoveryHelper) activeInstance(ctx context.Context, nfdI
 			if metav1.IsControlledBy(master, candidate) {
 				return candidate, nil
 			}
-		} else if active == nil || nfdh.precedes(candidate, active) {
+		} else if active == nil || nfdh.precedes(candidate, active, pruneJob) {
 			active = candidate
 		}
 	}
@@ -303,14 +332,43 @@ func (nfdh *nodeFeatureDiscoveryHelper) activeInstance(ctx context.Context, nfdI
 }
 
 // precedes says whether a comes before b while there is no nfd-master.
-func (nfdh *nodeFeatureDiscoveryHelper) precedes(a, b *nfdv1.NodeFeatureDiscovery) bool {
-	if nfdh.hasFinalizer(a) != nfdh.hasFinalizer(b) {
-		return nfdh.hasFinalizer(a)
+func (nfdh *nodeFeatureDiscoveryHelper) precedes(a, b *nfdv1.NodeFeatureDiscovery, pruneJob *batchv1.Job) bool {
+	if rankA, rankB := nfdh.rank(a, pruneJob), nfdh.rank(b, pruneJob); rankA != rankB {
+		return rankA > rankB
 	}
 	if !a.CreationTimestamp.Equal(&b.CreationTimestamp) {
 		return a.CreationTimestamp.Before(&b.CreationTimestamp)
 	}
 	return a.Name < b.Name
+}
+
+// rank rates the signs that nfdInstance is the active instance while there is no
+// nfd-master.
+func (nfdh *nodeFeatureDiscoveryHelper) rank(nfdInstance *nfdv1.NodeFeatureDiscovery, pruneJob *batchv1.Job) int {
+	switch {
+	case !nfdh.hasFinalizer(nfdInstance):
+		return 0
+	case nfdInstance.DeletionTimestamp != nil && isMarkedActive(nfdInstance):
+		return 3
+	case pruneJob != nil && metav1.IsControlledBy(pruneJob, nfdInstance):
+		// An operator build that does not mark the active instance started to
+		// prune for this one, and the next one has to wait for that.
+		return 2
+	default:
+		// Operator builds that added the finalizer first left it on every NFD CR.
+		return 1
+	}
+}
+
+func isMarkedActive(nfdInstance *nfdv1.NodeFeatureDiscovery) bool {
+	return metav1.HasAnnotation(nfdInstance.ObjectMeta, activeInstanceAnnotation)
+}
+
+// markActive records that instance is the active one. The mark counts while
+// instance is being deleted and there is no nfd-master.
+func (nfdh *nodeFeatureDiscoveryHelper) markActive(ctx context.Context, instance *nfdv1.NodeFeatureDiscovery) error {
+	metav1.SetMetaDataAnnotation(&instance.ObjectMeta, activeInstanceAnnotation, "true")
+	return nfdh.client.Update(ctx, instance)
 }
 
 func (nfdh *nodeFeatureDiscoveryHelper) finalizeComponents(ctx context.Context, nfdInstance *nfdv1.NodeFeatureDiscovery) error {
@@ -439,18 +497,6 @@ func (nfdh *nodeFeatureDiscoveryHelper) handleGC(ctx context.Context, nfdInstanc
 
 func (nfdh *nodeFeatureDiscoveryHelper) handlePrune(ctx context.Context, nfdInstance *nfdv1.NodeFeatureDiscovery) (bool, error) {
 	if !nfdInstance.Spec.PruneOnDelete {
-		return true, nil
-	}
-
-	// Pruning strips the NFD labels from every node, so it is up to the
-	// instance whose nfd-master put them there.
-	active, err := nfdh.activeInstance(ctx, nfdInstance)
-	if err != nil {
-		return false, fmt.Errorf("failed to find the active instance: %w", err)
-	}
-	if active == nil || active.UID != nfdInstance.UID {
-		ctrl.LoggerFrom(ctx).Info("not pruning, this instance does not control nfd-master",
-			"namespace", nfdInstance.Namespace, "name", nfdInstance.Name)
 		return true, nil
 	}
 

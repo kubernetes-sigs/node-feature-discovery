@@ -194,6 +194,26 @@ func (c *ownershipCluster) expectControlled(ctx context.Context, cr *nfdv1.NodeF
 	return found
 }
 
+// finishPrune lets the prune job succeed.
+func (c *ownershipCluster) finishPrune(ctx context.Context) {
+	GinkgoHelper()
+	pruneJob := &batchv1.Job{}
+	Expect(c.Get(ctx, ctrlclient.ObjectKey{Namespace: ownershipNamespace, Name: "nfd-prune"}, pruneJob)).To(Succeed())
+	pruneJob.Status.Succeeded = 1
+	Expect(c.Status().Update(ctx, pruneJob)).To(Succeed())
+}
+
+// deletePruneJob does the garbage collector's part once the owner is gone.
+func (c *ownershipCluster) deletePruneJob(ctx context.Context) {
+	GinkgoHelper()
+	Expect(c.Delete(ctx, &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Namespace: ownershipNamespace, Name: "nfd-prune"}})).To(Succeed())
+}
+
+func isJob(obj ctrlclient.Object) bool {
+	_, ok := obj.(*batchv1.Job)
+	return ok
+}
+
 var allComponents = []string{
 	"Deployment/nfd-master",
 	"Deployment/nfd-gc",
@@ -280,11 +300,10 @@ var _ = Describe("two NodeFeatureDiscovery objects in one namespace", func() {
 		_ = c.reconcileTwice(ctx, "nfd-b")
 
 		Expect(c.Delete(ctx, a)).To(Succeed())
-		_, err := c.reconcileOnce(ctx, "nfd-a")
-		Expect(err).NotTo(HaveOccurred())
+		Expect(c.reconcileTwice(ctx, "nfd-a")).To(Succeed())
 		Expect(c.operands(ctx)).To(BeEmpty())
 		Expect(c.getCR(ctx, "nfd-a")).To(BeNil())
-		_, err = c.reconcileOnce(ctx, "nfd-a")
+		_, err := c.reconcileOnce(ctx, "nfd-a")
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(c.reconcileTwice(ctx, "nfd-b")).To(Succeed())
@@ -329,17 +348,88 @@ var _ = Describe("two NodeFeatureDiscovery objects in one namespace", func() {
 		c.expectControlled(ctx, a, "Job/nfd-prune")
 
 		By("nfd-a is done")
-		pruneJob := &batchv1.Job{}
-		Expect(c.Get(ctx, ctrlclient.ObjectKey{Namespace: ownershipNamespace, Name: "nfd-prune"}, pruneJob)).To(Succeed())
-		pruneJob.Status.Succeeded = 1
-		Expect(c.Status().Update(ctx, pruneJob)).To(Succeed())
+		c.finishPrune(ctx)
 		Expect(c.reconcileTwice(ctx, "nfd-a")).To(Succeed())
 		Expect(c.getCR(ctx, "nfd-a")).To(BeNil())
-		Expect(c.Delete(ctx, pruneJob)).To(Succeed()) // the garbage collector's part
+		c.deletePruneJob(ctx)
 
 		Expect(c.reconcileTwice(ctx, "nfd-b")).To(Succeed())
 		c.expectControlled(ctx, b, allComponents...)
 	})
+
+	// Operator builds that added the finalizer first left it on every object, so
+	// the finalizer alone does not say which one ran NFD.
+	DescribeTable("the one that ran NFD still prunes when an older one holds the finalizer too", func(olderIsDeleted, olderRunsInBetween bool) {
+		a := c.createCR(ctx, "nfd-a", withPrune, createdAt(metav1.Unix(200, 0)))
+		Expect(c.reconcileTwice(ctx, "nfd-a")).To(Succeed())
+		c.expectControlled(ctx, a, allComponents...)
+		b := c.createCR(ctx, "nfd-b", withFinalizer, createdAt(metav1.Unix(100, 0)))
+		if olderIsDeleted {
+			Expect(c.Delete(ctx, b)).To(Succeed())
+		}
+
+		By("nfd-a deletes its components, but cannot create the prune job yet")
+		c.failCreate = isJob
+		Expect(c.Delete(ctx, a)).To(Succeed())
+		Expect(c.reconcileTwice(ctx, "nfd-a")).To(MatchError(ContainSubstring("failed to create nfd-prune job")))
+		if olderRunsInBetween {
+			Expect(c.reconcileTwice(ctx, "nfd-b")).To(Succeed())
+		}
+		Expect(c.operands(ctx)).To(BeEmpty())
+
+		By("nfd-a creates the prune job and waits for it")
+		c.failCreate = nil
+		Expect(c.reconcileTwice(ctx, "nfd-a")).To(Succeed())
+		Expect(c.reconcileTwice(ctx, "nfd-b")).To(Succeed())
+		c.expectControlled(ctx, a, "Job/nfd-prune")
+		Expect(c.getCR(ctx, "nfd-a")).NotTo(BeNil())
+
+		By("the prune job succeeds")
+		c.finishPrune(ctx)
+		Expect(c.reconcileTwice(ctx, "nfd-a")).To(Succeed())
+		Expect(c.getCR(ctx, "nfd-a")).To(BeNil())
+		c.deletePruneJob(ctx)
+		Expect(c.reconcileTwice(ctx, "nfd-b")).To(Succeed())
+		if olderIsDeleted {
+			Expect(c.operands(ctx)).To(BeEmpty())
+			Expect(c.getCR(ctx, "nfd-b")).To(BeNil())
+		} else {
+			c.expectControlled(ctx, b, allComponents...)
+		}
+	},
+		Entry("and waits to take over", false, true),
+		Entry("and waits to take over, but is reconciled late", false, false),
+		Entry("and is being deleted as well", true, true),
+		Entry("and is being deleted as well, but is reconciled late", true, false),
+	)
+
+	// The operator is updated in the middle of a deletion that a build without
+	// the mark started: nfd-master is gone, and both objects hold the finalizer.
+	DescribeTable("the one that is being deleted when the operator is updated still prunes", func(otherCreated int64, hasPruneJob bool) {
+		a := c.createCR(ctx, "nfd-a", withPrune, withFinalizer, createdAt(metav1.Unix(200, 0)))
+		b := c.createCR(ctx, "nfd-b", withFinalizer, createdAt(metav1.Unix(otherCreated, 0)))
+		Expect(c.Delete(ctx, a)).To(Succeed())
+		if hasPruneJob {
+			Expect(job.NewJobAPI(c, scheme).CreatePruneJob(ctx, a)).To(Succeed())
+		}
+
+		Expect(c.reconcileTwice(ctx, "nfd-b")).To(Succeed())
+		Expect(c.reconcileTwice(ctx, "nfd-a")).To(Succeed())
+		c.expectControlled(ctx, a, "Job/nfd-prune")
+		Expect(c.getCR(ctx, "nfd-a")).NotTo(BeNil())
+
+		By("the prune job succeeds")
+		c.finishPrune(ctx)
+		Expect(c.reconcileTwice(ctx, "nfd-a")).To(Succeed())
+		Expect(c.getCR(ctx, "nfd-a")).To(BeNil())
+		c.deletePruneJob(ctx)
+		Expect(c.reconcileTwice(ctx, "nfd-b")).To(Succeed())
+		c.expectControlled(ctx, b, allComponents...)
+	},
+		Entry("while its prune job runs, next to a younger one", int64(300), true),
+		Entry("while its prune job runs, next to an older one", int64(100), true),
+		Entry("before it has a prune job, next to a younger one", int64(300), false),
+	)
 
 	// Something else, such as a deletion hook, can hold an object back after the
 	// operator is done with it.
@@ -450,13 +540,9 @@ var _ = Describe("a NodeFeatureDiscovery next to objects it does not control", f
 		a := c.createCR(ctx, "nfd-a", withPrune)
 		Expect(c.reconcileTwice(ctx, "nfd-a")).To(Succeed())
 
-		c.failCreate = func(obj ctrlclient.Object) bool {
-			_, isJob := obj.(*batchv1.Job)
-			return isJob
-		}
+		c.failCreate = isJob
 		Expect(c.Delete(ctx, a)).To(Succeed())
-		_, err := c.reconcileOnce(ctx, "nfd-a")
-		Expect(err).To(MatchError(ContainSubstring("failed to create nfd-prune job")))
+		Expect(c.reconcileTwice(ctx, "nfd-a")).To(MatchError(ContainSubstring("failed to create nfd-prune job")))
 		Expect(c.operands(ctx)).To(BeEmpty())
 
 		c.failCreate = nil

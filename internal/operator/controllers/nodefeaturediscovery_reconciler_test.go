@@ -88,7 +88,9 @@ var _ = Describe("Reconcile", func() {
 		nfdCR := nfdv1.NodeFeatureDiscovery{}
 		timestamp := metav1.Now()
 		nfdCR.SetDeletionTimestamp(&timestamp)
+		metav1.SetMetaDataAnnotation(&nfdCR.ObjectMeta, "nfd.kubernetes.io/active-instance", "true")
 
+		mockHelper.EXPECT().activeInstance(ctx, &nfdCR).Return(&nfdCR, nil)
 		if finalizeComponentsError {
 			mockHelper.EXPECT().finalizeComponents(ctx, &nfdCR).Return(fmt.Errorf("some error"))
 			goto executeTestFunction
@@ -124,6 +126,42 @@ var _ = Describe("Reconcile", func() {
 		Entry("handlePrune succeeded but not done yet", false, false, false, false),
 		Entry("handlePrune succeeded and done, removeFinalizer failed", false, false, true, true),
 		Entry("fully successfull flow", false, false, true, false),
+	)
+
+	DescribeTable("marks the active instance before it deletes anything", func(markActiveError error) {
+		nfdCR := nfdv1.NodeFeatureDiscovery{ObjectMeta: metav1.ObjectMeta{DeletionTimestamp: ptr.To(metav1.Now())}}
+		mockHelper.EXPECT().activeInstance(ctx, &nfdCR).Return(&nfdCR, nil)
+		mockHelper.EXPECT().markActive(ctx, &nfdCR).Return(markActiveError)
+
+		res, err := nfdr.Reconcile(ctx, &nfdCR)
+		Expect(res).To(Equal(reconcile.Result{}))
+		if markActiveError != nil {
+			Expect(err).To(MatchError(markActiveError))
+		} else {
+			Expect(err).NotTo(HaveOccurred())
+		}
+	},
+		Entry("and leaves the rest to the next pass", nil),
+		Entry("and stops when that fails", fmt.Errorf("mark error")),
+	)
+
+	DescribeTable("deleting an instance that is not active neither marks it nor prunes", func(active *nfdv1.NodeFeatureDiscovery) {
+		nfdCR := nfdv1.NodeFeatureDiscovery{
+			ObjectMeta: metav1.ObjectMeta{Name: "waiting", UID: "waiting-uid", DeletionTimestamp: ptr.To(metav1.Now())},
+			Spec:       nfdv1.NodeFeatureDiscoverySpec{PruneOnDelete: true},
+		}
+		gomock.InOrder(
+			mockHelper.EXPECT().activeInstance(ctx, &nfdCR).Return(active, nil),
+			mockHelper.EXPECT().finalizeComponents(ctx, &nfdCR).Return(nil),
+			mockHelper.EXPECT().removeFinalizer(ctx, &nfdCR).Return(nil),
+		)
+
+		res, err := nfdr.Reconcile(ctx, &nfdCR)
+		Expect(res).To(Equal(reconcile.Result{}))
+		Expect(err).NotTo(HaveOccurred())
+	},
+		Entry("another one is", &nfdv1.NodeFeatureDiscovery{ObjectMeta: metav1.ObjectMeta{Name: "active", UID: "active-uid"}}),
+		Entry("something else runs nfd-master", nil),
 	)
 
 	It("adds the finalizer once nfd-master is reconciled, and only then the other components", func() {
@@ -167,13 +205,16 @@ var _ = Describe("Reconcile", func() {
 		Expect(err).To(MatchError(And(ContainSubstring("master error"), ContainSubstring("status error"))))
 	})
 
-	It("fails when the active instance cannot be found", func() {
-		nfdCR := nfdv1.NodeFeatureDiscovery{}
+	DescribeTable("does nothing when the active instance cannot be found", func(deletionTimestamp *metav1.Time) {
+		nfdCR := nfdv1.NodeFeatureDiscovery{ObjectMeta: metav1.ObjectMeta{DeletionTimestamp: deletionTimestamp}}
 		mockHelper.EXPECT().activeInstance(ctx, &nfdCR).Return(nil, fmt.Errorf("list error"))
 
 		_, err := nfdr.Reconcile(ctx, &nfdCR)
 		Expect(err).To(MatchError(ContainSubstring("list error")))
-	})
+	},
+		Entry("for an instance that stays", nil),
+		Entry("for an instance that is being deleted", ptr.To(metav1.Now())),
+	)
 
 	DescribeTable("another instance is active", func(removeFinalizerError, handleStatusError error) {
 		nfdCR := nfdv1.NodeFeatureDiscovery{ObjectMeta: metav1.ObjectMeta{Name: "waiting", UID: "waiting-uid"}}
@@ -814,6 +855,9 @@ var _ = Describe("activeInstance", func() {
 		cr.DeletionTimestamp = ptr.To(metav1.Unix(1000, 0))
 		cr.Finalizers = append(cr.Finalizers, "example.com/hold")
 	}
+	marked := func(cr *nfdv1.NodeFeatureDiscovery) {
+		metav1.SetMetaDataAnnotation(&cr.ObjectMeta, "nfd.kubernetes.io/active-instance", "true")
+	}
 	inOtherNamespace := func(cr *nfdv1.NodeFeatureDiscovery) { cr.Namespace = "other-namespace" }
 	master := func(owners ...metav1.OwnerReference) *appsv1.Deployment {
 		return &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{
@@ -823,10 +867,17 @@ var _ = Describe("activeInstance", func() {
 	controller := func(name string) metav1.OwnerReference {
 		return metav1.OwnerReference{Name: name, UID: types.UID("uid-of-" + name), Controller: ptr.To(true)}
 	}
+	pruneJob := func(owner metav1.OwnerReference) *batchv1.Job {
+		return &batchv1.Job{ObjectMeta: metav1.ObjectMeta{
+			Namespace: namespace, Name: "nfd-prune", OwnerReferences: []metav1.OwnerReference{owner},
+		}}
+	}
+	helper := func(clnt ctrlclient.Client) nodeFeatureDiscoveryHelperAPI {
+		return newNodeFeatureDiscoveryHelperAPI(clnt, deployment.NewDeploymentAPI(clnt, scheme), nil, nil, job.NewJobAPI(clnt, scheme), nil, scheme)
+	}
 
 	DescribeTable("picks", func(want string, objects ...ctrlclient.Object) {
-		clnt := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).Build()
-		nfdh := newNodeFeatureDiscoveryHelperAPI(clnt, deployment.NewDeploymentAPI(clnt, scheme), nil, nil, nil, nil, scheme)
+		nfdh := helper(fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).Build())
 
 		active, err := nfdh.activeInstance(ctx, instance("nfd-a", 0))
 
@@ -842,6 +893,8 @@ var _ = Describe("activeInstance", func() {
 			master(controller("nfd-b")), instance("nfd-a", 1, withFinalizer), instance("nfd-b", 2)),
 		Entry("none, if something else controls nfd-master", "",
 			master(controller("gone")), instance("nfd-a", 1, withFinalizer)),
+		Entry("none, if something else controls nfd-master, even if one is marked", "",
+			master(controller("gone")), instance("nfd-a", 1, withFinalizer, deleted, marked)),
 		Entry("none, if nothing controls nfd-master", "",
 			master(), instance("nfd-a", 1, withFinalizer)),
 		Entry("none, if the one that controls nfd-master is deleted and never got the finalizer", "",
@@ -850,6 +903,20 @@ var _ = Describe("activeInstance", func() {
 			instance("nfd-a", 1), instance("nfd-b", 2, withFinalizer)),
 		Entry("without nfd-master, one that holds the finalizer until it is finalized", "nfd-b",
 			instance("nfd-a", 1), instance("nfd-b", 2, withFinalizer, deleted)),
+		Entry("without nfd-master, a deleted one that is marked, before an older one that holds the finalizer", "nfd-b",
+			instance("nfd-a", 1, withFinalizer), instance("nfd-b", 2, withFinalizer, deleted, marked)),
+		Entry("without nfd-master, a deleted one that is marked, before an older one that is deleted too", "nfd-b",
+			instance("nfd-a", 1, withFinalizer, deleted), instance("nfd-b", 2, withFinalizer, deleted, marked)),
+		Entry("without nfd-master, a deleted one that is marked, before an older one that controls the prune job", "nfd-b",
+			pruneJob(controller("nfd-a")), instance("nfd-a", 1, withFinalizer, deleted), instance("nfd-b", 2, withFinalizer, deleted, marked)),
+		Entry("without nfd-master, the one that controls the prune job, before an older one that holds the finalizer", "nfd-b",
+			pruneJob(controller("nfd-b")), instance("nfd-a", 1, withFinalizer), instance("nfd-b", 2, withFinalizer, deleted)),
+		Entry("without nfd-master, not the one that controls the prune job, if it is finalized", "nfd-b",
+			pruneJob(controller("nfd-a")), instance("nfd-a", 1, deleted), instance("nfd-b", 2)),
+		Entry("without nfd-master, the oldest that holds the finalizer, even if it is deleted", "nfd-a",
+			instance("nfd-a", 1, withFinalizer, deleted), instance("nfd-b", 2, withFinalizer)),
+		Entry("without nfd-master, the oldest that holds the finalizer, before one that is marked but not deleted", "nfd-a",
+			instance("nfd-a", 1, withFinalizer), instance("nfd-b", 2, withFinalizer, marked)),
 		Entry("without nfd-master and finalizers, the oldest", "nfd-b",
 			instance("nfd-a", 2), instance("nfd-b", 1)),
 		Entry("without nfd-master and finalizers, one that is not being deleted", "nfd-b",
@@ -860,18 +927,59 @@ var _ = Describe("activeInstance", func() {
 			instance("nfd-a", 2), instance("nfd-b", 1, inOtherNamespace)),
 	)
 
-	It("fails when the NodeFeatureDiscovery objects cannot be listed", func() {
-		clnt := fake.NewClientBuilder().WithScheme(scheme).WithInterceptorFuncs(interceptor.Funcs{
-			List: func(context.Context, ctrlclient.WithWatch, ctrlclient.ObjectList, ...ctrlclient.ListOption) error {
-				return errors.New("list refused by the test")
-			},
-		}).Build()
-		nfdh := newNodeFeatureDiscoveryHelperAPI(clnt, deployment.NewDeploymentAPI(clnt, scheme), nil, nil, nil, nil, scheme)
+	DescribeTable("fails", func(funcs interceptor.Funcs) {
+		nfdh := helper(fake.NewClientBuilder().WithScheme(scheme).WithInterceptorFuncs(funcs).Build())
 
 		_, err := nfdh.activeInstance(ctx, instance("nfd-a", 0))
 
-		Expect(err).To(MatchError(ContainSubstring("list refused by the test")))
+		Expect(err).To(MatchError(ContainSubstring("refused by the test")))
+	},
+		Entry("when the NodeFeatureDiscovery objects cannot be listed", interceptor.Funcs{
+			List: func(context.Context, ctrlclient.WithWatch, ctrlclient.ObjectList, ...ctrlclient.ListOption) error {
+				return errors.New("list refused by the test")
+			},
+		}),
+		Entry("when the prune job cannot be read", interceptor.Funcs{
+			Get: func(ctx context.Context, clnt ctrlclient.WithWatch, key ctrlclient.ObjectKey, obj ctrlclient.Object, opts ...ctrlclient.GetOption) error {
+				if isJob(obj) {
+					return errors.New("job refused by the test")
+				}
+				return clnt.Get(ctx, key, obj, opts...)
+			},
+		}),
+	)
+})
+
+var _ = Describe("markActive", func() {
+	var (
+		clnt *client.MockClient
+		nfdh nodeFeatureDiscoveryHelperAPI
+	)
+
+	BeforeEach(func() {
+		clnt = client.NewMockClient(gomock.NewController(GinkgoT()))
+		nfdh = newNodeFeatureDiscoveryHelperAPI(clnt, nil, nil, nil, nil, nil, scheme)
 	})
+
+	ctx := context.Background()
+
+	DescribeTable("saves the mark", func(updateError error) {
+		nfdCR := nfdv1.NodeFeatureDiscovery{}
+		clnt.EXPECT().Update(ctx, &nfdCR).DoAndReturn(func(_ context.Context, cr *nfdv1.NodeFeatureDiscovery, _ ...ctrlclient.UpdateOption) error {
+			Expect(cr.Annotations).To(Equal(map[string]string{"nfd.kubernetes.io/active-instance": "true"}))
+			return updateError
+		})
+
+		err := nfdh.markActive(ctx, &nfdCR)
+		if updateError != nil {
+			Expect(err).To(MatchError(updateError))
+		} else {
+			Expect(err).NotTo(HaveOccurred())
+		}
+	},
+		Entry("and the update succeeds", nil),
+		Entry("but the update fails", fmt.Errorf("some error")),
+	)
 })
 
 var _ = Describe("handlePrune", func() {
@@ -881,36 +989,22 @@ var _ = Describe("handlePrune", func() {
 		nfdh    nodeFeatureDiscoveryHelperAPI
 	)
 
-	ctx := context.Background()
-	namespace := "test-namespace"
-	nfdCR := nfdv1.NodeFeatureDiscovery{
-		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: "nfd", Finalizers: []string{finalizerLabel}},
-	}
-
 	BeforeEach(func() {
 		ctrl = gomock.NewController(GinkgoT())
 		mockJob = job.NewMockJobAPI(ctrl)
-		// The CR is the only one in the namespace, and its nfd-master is gone.
-		clnt := fake.NewClientBuilder().WithScheme(scheme).WithObjects(nfdCR.DeepCopy()).Build()
-		nfdh = newNodeFeatureDiscoveryHelperAPI(clnt, deployment.NewDeploymentAPI(clnt, scheme), nil, nil, mockJob, nil, scheme)
+		nfdh = newNodeFeatureDiscoveryHelperAPI(nil, nil, nil, nil, mockJob, nil, scheme)
 	})
+
+	ctx := context.Background()
+	namespace := "test-namespace"
+	nfdCR := nfdv1.NodeFeatureDiscovery{
+		ObjectMeta: metav1.ObjectMeta{Namespace: namespace},
+	}
 
 	It("prune not defined in the CR", func() {
 		done, err := nfdh.handlePrune(ctx, &nfdCR)
 		Expect(err).To(BeNil())
 		Expect(done).To(BeTrue())
-	})
-
-	It("failed to find the active instance", func() {
-		nfdCR.Spec.PruneOnDelete = true
-		mockDeployment := deployment.NewMockDeploymentAPI(ctrl)
-		mockDeployment.EXPECT().GetDeployment(ctx, namespace, "nfd-master").Return(nil, fmt.Errorf("some error"))
-		nfdh = newNodeFeatureDiscoveryHelperAPI(nil, mockDeployment, nil, nil, mockJob, nil, scheme)
-
-		done, err := nfdh.handlePrune(ctx, &nfdCR)
-
-		Expect(err).To(MatchError(ContainSubstring("some error")))
-		Expect(done).To(BeFalse())
 	})
 
 	It("failed to get prune job from the cluster", func() {
