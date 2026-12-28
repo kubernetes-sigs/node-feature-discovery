@@ -40,7 +40,7 @@ type NodeFeatureDiscoverySpec struct {
 	// +optional
 	Instance string `json:"instance"`
 
-	// ExtraLabelNs defines the list of of allowed extra label namespaces
+	// ExtraLabelNs defines the list of allowed extra label namespaces
 	// By default, only allow labels in the default `feature.node.kubernetes.io` label namespace
 	// +nullable
 	// +kubebuilder:validation:Optional
@@ -55,7 +55,7 @@ type NodeFeatureDiscoverySpec struct {
 
 	// LabelWhiteList defines a regular expression
 	// for filtering feature labels based on their name.
-	// Each label must match against the given reqular expression in order to be published.
+	// Each label must match against the given regular expression in order to be published.
 	// +nullable
 	// +kubebuilder:validation:Optional
 	LabelWhiteList string `json:"labelWhiteList,omitempty"`
@@ -72,8 +72,8 @@ type NodeFeatureDiscoverySpec struct {
 	// +optional
 	PruneOnDelete bool `json:"prunerOnDelete"`
 
-	// EnableTaints enables the enable the experimental tainting feature
-	// This allows keeping nodes with specialized hardware away from running general workload i
+	// EnableTaints enables the experimental tainting feature
+	// This allows keeping nodes with specialized hardware away from running general workloads
 	// and instead leave them for workloads that need the specialized hardware.
 	// +optional
 	EnableTaints bool `json:"enableTaints"`
@@ -158,7 +158,7 @@ type WorkerSecurityContext struct {
 
 // ConfigMap describes configuration options for the NFD worker
 type ConfigMap struct {
-	// BinaryData holds the NFD configuration file
+	// ConfigData holds the NFD configuration file
 	ConfigData string `json:"configData"`
 }
 

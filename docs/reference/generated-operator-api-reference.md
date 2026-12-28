@@ -33,7 +33,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `configData` _string_ | BinaryData holds the NFD configuration file |  |  |
+| `configData` _string_ | ConfigData holds the NFD configuration file |  |  |
 
 
 #### NodeFeatureDiscovery
@@ -90,12 +90,12 @@ _Appears in:_
 | `operand` _[OperandSpec](#operandspec)_ |  |  | Optional: \{\} <br /> |
 | `topologyUpdater` _boolean_ | Deploy the NFD-Topology-Updater<br />NFD-Topology-Updater is a daemon responsible for examining allocated<br />resources on a worker node to account for resources available to be<br />allocated to new pod on a per-zone basis<br />https://kubernetes-sigs.github.io/node-feature-discovery/master/get-started/introduction.html#nfd-topology-updater |  | Optional: \{\} <br /> |
 | `instance` _string_ | Instance name. Used to separate annotation namespaces for<br />multiple parallel deployments. |  | Optional: \{\} <br /> |
-| `extraLabelNs` _string array_ | ExtraLabelNs defines the list of of allowed extra label namespaces<br />By default, only allow labels in the default `feature.node.kubernetes.io` label namespace |  | Optional: \{\} <br /> |
+| `extraLabelNs` _string array_ | ExtraLabelNs defines the list of allowed extra label namespaces<br />By default, only allow labels in the default `feature.node.kubernetes.io` label namespace |  | Optional: \{\} <br /> |
 | `resourceLabels` _string array_ | ResourceLabels is ignored. nfd-master removed its -resource-labels<br />flag in NFD v0.17.0; publish extended resources with a<br />NodeFeatureRule (extendedResources) instead. |  | Optional: \{\} <br /> |
-| `labelWhiteList` _string_ | LabelWhiteList defines a regular expression<br />for filtering feature labels based on their name.<br />Each label must match against the given reqular expression in order to be published. |  | Optional: \{\} <br /> |
+| `labelWhiteList` _string_ | LabelWhiteList defines a regular expression<br />for filtering feature labels based on their name.<br />Each label must match against the given regular expression in order to be published. |  | Optional: \{\} <br /> |
 | `workerConfig` _[ConfigMap](#configmap)_ | WorkerConfig describes configuration options for the NFD<br />worker. |  | Optional: \{\} <br /> |
 | `prunerOnDelete` _boolean_ | PruneOnDelete defines whether the NFD-master prune should be<br />enabled or not. If enabled, the Operator will deploy an NFD-Master prune<br />job that will remove all NFD labels (and other NFD-managed assets such<br />as annotations, extended resources and taints) from the cluster nodes. |  | Optional: \{\} <br /> |
-| `enableTaints` _boolean_ | EnableTaints enables the enable the experimental tainting feature<br />This allows keeping nodes with specialized hardware away from running general workload i<br />and instead leave them for workloads that need the specialized hardware. |  | Optional: \{\} <br /> |
+| `enableTaints` _boolean_ | EnableTaints enables the experimental tainting feature<br />This allows keeping nodes with specialized hardware away from running general workloads<br />and instead leave them for workloads that need the specialized hardware. |  | Optional: \{\} <br /> |
 
 
 #### NodeFeatureDiscoveryStatus
