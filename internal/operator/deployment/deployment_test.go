@@ -121,6 +121,26 @@ var _ = Describe("SetMasterDeploymentAsDesired", func() {
 			"--enable-taints",
 		}))
 	})
+
+	DescribeTable("instance is passed to nfd-master only when it is set", func(instance string, expectedArgs []string) {
+		nfdCR := nfdv1.NodeFeatureDiscovery{
+			Spec: nfdv1.NodeFeatureDiscoverySpec{
+				Operand: nfdv1.OperandSpec{
+					Image: "test-image",
+				},
+				Instance: instance,
+			},
+		}
+		masterDep := appsv1.Deployment{}
+
+		err := deploymentAPI.SetMasterDeploymentAsDesired(&nfdCR, &masterDep)
+
+		Expect(err).To(BeNil())
+		Expect(masterDep.Spec.Template.Spec.Containers[0].Args).To(Equal(expectedArgs))
+	},
+		Entry("with an instance name", "blue", []string{"--port=8080", "--instance=blue"}),
+		Entry("without an instance name", "", []string{"--port=8080"}),
+	)
 })
 
 var _ = Describe("SetGCDeploymentAsDesired", func() {

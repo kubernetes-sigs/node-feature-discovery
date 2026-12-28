@@ -136,4 +136,15 @@ var _ = Describe("CreatePruneJob", func() {
 		created := createPruneJob(pruneCR(""))
 		Expect(created.Spec.Template.Spec.Containers[0].ImagePullPolicy).To(Equal(corev1.PullAlways))
 	})
+
+	DescribeTable("prune job gets the instance name only when it is set", func(instance string, expectedArgs []string) {
+		nfdCR := pruneCR("")
+		nfdCR.Spec.Instance = instance
+
+		created := createPruneJob(nfdCR)
+		Expect(created.Spec.Template.Spec.Containers[0].Args).To(Equal(expectedArgs))
+	},
+		Entry("with an instance name", "blue", []string{"-prune", "--instance=blue"}),
+		Entry("without an instance name", "", []string{"-prune"}),
+	)
 })
