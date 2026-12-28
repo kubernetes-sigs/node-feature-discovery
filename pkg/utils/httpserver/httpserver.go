@@ -26,6 +26,7 @@ import (
 	"fmt"
 	"net/http"
 	"sync"
+	"time"
 
 	"k8s.io/klog/v2"
 )
@@ -78,9 +79,43 @@ func (t TLSFiles) Load() (*ServingCert, error) {
 	return &ServingCert{files: t, lastGood: cert}, nil
 }
 
+// limits bounds what one connection can take from the server. Each field sets
+// its namesake in http.Server.
+type limits struct {
+	readHeaderTimeout time.Duration
+	readTimeout       time.Duration
+	writeTimeout      time.Duration
+	idleTimeout       time.Duration
+	maxHeaderBytes    int
+}
+
+// defaultLimits are the limits that Start documents. They leave room for
+// kubelet's probes and Prometheus' scrapes, which by default give up after 1 s
+// and 10 s.
+var defaultLimits = limits{
+	readHeaderTimeout: 5 * time.Second,
+	readTimeout:       10 * time.Second,
+	writeTimeout:      30 * time.Second,
+	idleTimeout:       120 * time.Second,
+	maxHeaderBytes:    16 << 10,
+}
+
 // Start serves handler on port from a background goroutine and returns the
 // server for the caller to Close. A listen failure is logged and does not stop
 // the daemon.
+//
+// Each connection is bounded, so a client that stalls cannot hold one, and the
+// goroutine and memory behind it, indefinitely. A client gets
+//   - 5 s to complete the TLS handshake
+//   - 5 s to send a request header, and 10 s to send the whole request
+//   - 30 s from the end of the request header to the end of the response, so
+//     handler must not need longer to write one
+//   - 120 s between requests on a keep-alive connection
+//   - 16 KiB of request header, plus 4 KiB that net/http adds
+//
+// Past a deadline the server closes the connection. Over HTTPS, crypto/tls can
+// take 5 s more for that if the client does not read. A larger header gets a
+// 431.
 //
 // With a nil cert it serves plain HTTP. Otherwise it serves HTTPS with TLS 1.3
 // as the minimum version, and re-reads both files on every new connection, so
@@ -93,15 +128,25 @@ func (t TLSFiles) Load() (*ServingCert, error) {
 // verify the certificate; scrapers that do fail once it expires. Start never
 // falls back to plain HTTP for a non-nil cert.
 func Start(port int, cert *ServingCert, handler http.Handler) *http.Server {
+	return start(port, cert, handler, defaultLimits)
+}
+
+// start is Start with the limits as a parameter, so that tests can wait them out.
+func start(port int, cert *ServingCert, handler http.Handler, l limits) *http.Server {
 	// Without the pin, Go negotiates h2 over TLS, which plain HTTP never did.
 	var protocols http.Protocols
 	protocols.SetHTTP1(true)
 
 	srv := &http.Server{
-		Addr:      fmt.Sprintf(":%d", port),
-		Handler:   handler,
-		ErrorLog:  klog.NewStandardLogger("WARNING"),
-		Protocols: &protocols,
+		Addr:              fmt.Sprintf(":%d", port),
+		Handler:           handler,
+		ReadHeaderTimeout: l.readHeaderTimeout,
+		ReadTimeout:       l.readTimeout,
+		WriteTimeout:      l.writeTimeout,
+		IdleTimeout:       l.idleTimeout,
+		MaxHeaderBytes:    l.maxHeaderBytes,
+		ErrorLog:          klog.NewStandardLogger("WARNING"),
+		Protocols:         &protocols,
 	}
 	serve := srv.ListenAndServe
 

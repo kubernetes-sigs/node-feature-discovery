@@ -17,6 +17,7 @@ limitations under the License.
 package httpserver
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -34,6 +35,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -411,6 +413,262 @@ func TestStartLogsFailedHandshakesAtWarning(t *testing.T) {
 	if line := output.handshakeError(completedFrom); line != "" {
 		t.Fatalf("completed handshake from %s was logged: %q", completedFrom, line)
 	}
+}
+
+func TestStartSetsLimits(t *testing.T) {
+	srv := Start(freePort(t), nil, okHandler())
+	defer srv.Close() // nolint: errcheck
+
+	got := limits{
+		readHeaderTimeout: srv.ReadHeaderTimeout,
+		readTimeout:       srv.ReadTimeout,
+		writeTimeout:      srv.WriteTimeout,
+		idleTimeout:       srv.IdleTimeout,
+		maxHeaderBytes:    srv.MaxHeaderBytes,
+	}
+	want := limits{
+		readHeaderTimeout: 5 * time.Second,
+		readTimeout:       10 * time.Second,
+		writeTimeout:      30 * time.Second,
+		idleTimeout:       120 * time.Second,
+		maxHeaderBytes:    16 << 10,
+	}
+	if got != want {
+		t.Fatalf("limits = %+v, want %+v", got, want)
+	}
+}
+
+// Clients that never finish a request header are disconnected, other clients
+// are served in the meantime, and the server is left with nothing of theirs.
+func TestStartClosesStalledConnections(t *testing.T) {
+	overHTTPAndHTTPS(t, func(t *testing.T, cert *ServingCert) {
+		l := longLimits
+		l.readHeaderTimeout = time.Second
+		port := startWith(t, cert, okHandler(), l)
+		goroutines, files := runtime.NumGoroutine(), openFiles()
+
+		const clients = 200
+		results := make(chan error, clients)
+		stall := func(cert *ServingCert, drip string) {
+			start := time.Now()
+			conn := dial(t, port, cert)
+			go func() { results <- closesAfter(conn, start, l.readHeaderTimeout, drip) }()
+		}
+		for range clients / 2 {
+			stall(nil, "")   // Sends nothing, so over HTTPS no ClientHello either.
+			stall(cert, "x") // Sends a header one byte at a time.
+		}
+
+		for i := range 50 {
+			conn := dial(t, port, cert)
+			if status, err := get(conn, ""); err != nil || status != http.StatusOK {
+				t.Fatalf("request %d next to stalled connections: status %d, error %v, want 200", i, status, err)
+			}
+			_ = conn.Close()
+			time.Sleep(10 * time.Millisecond)
+		}
+
+		var failed []error
+		for range clients {
+			if err := <-results; err != nil {
+				failed = append(failed, err)
+			}
+		}
+		if len(failed) > 0 {
+			t.Errorf("%d of %d stalled connections missed the deadline, the first one: %v", len(failed), clients, failed[0])
+		}
+
+		const slack = 5
+		deadline := time.Now().Add(2 * time.Second)
+		for runtime.NumGoroutine() > goroutines+slack || openFiles() > files+slack {
+			if time.Now().After(deadline) {
+				t.Fatalf("%d goroutines and %d open files are left, want at most %d more than the %d and %d before the stalled connections",
+					runtime.NumGoroutine(), openFiles(), slack, goroutines, files)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	})
+}
+
+func TestStartClosesConnectionThatNeverSendsItsBody(t *testing.T) {
+	overHTTPAndHTTPS(t, func(t *testing.T, cert *ServingCert) {
+		t.Parallel()
+		l := longLimits
+		l.readTimeout = time.Second
+		conn := dial(t, startWith(t, cert, okHandler(), l), cert)
+
+		start := time.Now()
+		if _, err := io.WriteString(conn, "POST / HTTP/1.1\r\nHost: nfd.test\r\nContent-Length: 1\r\n\r\n"); err != nil {
+			t.Fatal(err)
+		}
+		if err := closesAfter(conn, start, l.readTimeout, ""); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestStartClosesConnectionThatDoesNotReadItsResponse(t *testing.T) {
+	endless := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		var err error
+		for chunk := make([]byte, 64<<10); err == nil; {
+			_, err = w.Write(chunk)
+		}
+	})
+	overHTTPAndHTTPS(t, func(t *testing.T, cert *ServingCert) {
+		t.Parallel()
+		l := longLimits
+		l.writeTimeout = time.Second
+		conn := dial(t, startWith(t, cert, endless, l), cert)
+
+		start := time.Now()
+		if _, err := io.WriteString(conn, "GET / HTTP/1.1\r\nHost: nfd.test\r\n\r\n"); err != nil {
+			t.Fatal(err)
+		}
+		// Read nothing until the deadline, so that the server is stuck in a
+		// write by then. What it sent before arrives ahead of the close.
+		time.Sleep(l.writeTimeout)
+		if err := closesAfter(conn, start, l.writeTimeout, ""); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestStartKeepsConnectionAliveUntilIdle(t *testing.T) {
+	overHTTPAndHTTPS(t, func(t *testing.T, cert *ServingCert) {
+		t.Parallel()
+		l := longLimits
+		l.idleTimeout = time.Second
+		conn := dial(t, startWith(t, cert, okHandler(), l), cert)
+
+		var start time.Time
+		for i := range 2 {
+			start = time.Now()
+			if status, err := get(conn, ""); err != nil || status != http.StatusOK {
+				t.Fatalf("request %d on one connection: status %d, error %v, want 200", i, status, err)
+			}
+		}
+		if err := closesAfter(conn, start, l.idleTimeout, ""); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestStartRejectsLargeHeader(t *testing.T) {
+	overHTTPAndHTTPS(t, func(t *testing.T, cert *ServingCert) {
+		port := startWith(t, cert, okHandler(), longLimits)
+		for _, tc := range []struct{ size, want int }{
+			{size: 15 << 10, want: http.StatusOK},
+			{size: 32 << 10, want: http.StatusRequestHeaderFieldsTooLarge},
+		} {
+			status, err := get(dial(t, port, cert), "X-Pad: "+strings.Repeat("x", tc.size)+"\r\n")
+			if err != nil || status != tc.want {
+				t.Errorf("header of %d bytes: status %d, error %v, want %d", tc.size, status, err, tc.want)
+			}
+		}
+	})
+}
+
+// longLimits closes nothing within a test. A test shortens only the limit that
+// it is about, so that no other limit can be what closes the connection.
+var longLimits = limits{
+	readHeaderTimeout: time.Minute,
+	readTimeout:       time.Minute,
+	writeTimeout:      time.Minute,
+	idleTimeout:       time.Minute,
+	maxHeaderBytes:    defaultLimits.maxHeaderBytes,
+}
+
+// overHTTPAndHTTPS runs test without a certificate and with one.
+func overHTTPAndHTTPS(t *testing.T, test func(t *testing.T, cert *ServingCert)) {
+	t.Run("http", func(t *testing.T) { test(t, nil) })
+	t.Run("https", func(t *testing.T) {
+		dir := t.TempDir()
+		writeKeyPair(t, dir, "first")
+		test(t, mustLoad(t, dir))
+	})
+}
+
+// startWith starts a server with the limits l and returns its port once it
+// accepts connections.
+func startWith(t *testing.T, cert *ServingCert, handler http.Handler, l limits) int {
+	t.Helper()
+	port := freePort(t)
+	srv := start(port, cert, handler, l)
+	t.Cleanup(func() { _ = srv.Close() })
+
+	var err error
+	for range 100 {
+		var conn net.Conn
+		if conn, err = net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", port)); err == nil {
+			_ = conn.Close()
+			return port
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal(err)
+	return 0
+}
+
+// dial opens a connection to port, with a TLS handshake if cert is not nil.
+func dial(t *testing.T, port int, cert *ServingCert) net.Conn {
+	t.Helper()
+	addr := fmt.Sprintf("127.0.0.1:%d", port)
+	dialer := &net.Dialer{Timeout: time.Second}
+	var conn net.Conn
+	var err error
+	if cert == nil {
+		conn, err = dialer.Dial("tcp", addr)
+	} else {
+		conn, err = tls.DialWithDialer(dialer, "tcp", addr, &tls.Config{InsecureSkipVerify: true}) // nolint: gosec
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	return conn
+}
+
+// get sends a request with the extra header lines on conn and returns the
+// status of the response.
+func get(conn net.Conn, header string) (int, error) {
+	_ = conn.SetDeadline(time.Now().Add(time.Second))
+	if _, err := io.WriteString(conn, "GET / HTTP/1.1\r\nHost: nfd.test\r\n"+header+"\r\n"); err != nil {
+		return 0, err
+	}
+	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close() // nolint: errcheck
+	_, err = io.Copy(io.Discard, resp.Body)
+	return resp.StatusCode, err
+}
+
+// closesAfter returns nil if the server closes conn when timeout has passed
+// since start, or up to 1 s later. Meanwhile it sends drip every 50 ms and
+// discards what it receives.
+func closesAfter(conn net.Conn, start time.Time, timeout time.Duration, drip string) error {
+	for time.Since(start) < timeout+time.Second {
+		// If this write fails, so does the read.
+		_, _ = io.WriteString(conn, drip)
+		_ = conn.SetReadDeadline(time.Now().Add(50 * time.Millisecond))
+		if _, err := io.Copy(io.Discard, conn); !errors.Is(err, os.ErrDeadlineExceeded) {
+			open := time.Since(start)
+			_ = conn.Close()
+			if open < timeout {
+				return fmt.Errorf("closed after %v, want %v", open, timeout)
+			}
+			return nil
+		}
+	}
+	return fmt.Errorf("still open after %v, want it closed after %v", time.Since(start), timeout)
+}
+
+// openFiles counts the open file descriptors of this process. It is 0 on
+// systems without /proc.
+func openFiles() int {
+	files, _ := os.ReadDir("/proc/self/fd")
+	return len(files)
 }
 
 func okHandler() http.Handler {
