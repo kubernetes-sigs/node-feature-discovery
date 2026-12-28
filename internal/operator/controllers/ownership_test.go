@@ -482,6 +482,32 @@ var _ = Describe("a NodeFeatureDiscovery next to objects it does not control", f
 		Expect(c.getCR(ctx, "nfd-a")).To(BeNil())
 	})
 
+	It("deploys nothing while something else runs nfd-master, even if it ran NFD before", func() {
+		a := c.createCR(ctx, "nfd-a")
+		Expect(c.reconcileTwice(ctx, "nfd-a")).To(Succeed())
+		c.expectControlled(ctx, a, allComponents...)
+
+		By("nfd-master is replaced, and the other components are gone")
+		for _, kind := range []ctrlclient.Object{&appsv1.Deployment{}, &appsv1.DaemonSet{}, &corev1.ConfigMap{}} {
+			Expect(c.DeleteAllOf(ctx, kind, ctrlclient.InNamespace(ownershipNamespace))).To(Succeed())
+		}
+		foreign := &appsv1.Deployment{ObjectMeta: objectMeta("nfd-master")}
+		Expect(c.Create(ctx, foreign)).To(Succeed())
+		before := c.operands(ctx)
+
+		Expect(c.reconcileTwice(ctx, "nfd-a")).To(HaveOccurred())
+		Expect(c.operands(ctx)).To(Equal(before))
+		condition := c.degraded(ctx, "nfd-a")
+		Expect(condition.Status).To(Equal(metav1.ConditionTrue))
+		Expect(condition.Reason).To(Equal("OwnedByOtherInstance"))
+
+		By("the name is free again")
+		Expect(c.Delete(ctx, foreign)).To(Succeed())
+		Expect(c.reconcileTwice(ctx, "nfd-a")).To(Succeed())
+		c.expectControlled(ctx, a, allComponents...)
+		Expect(c.degraded(ctx, "nfd-a").Reason).NotTo(Equal("OwnedByOtherInstance"))
+	})
+
 	It("does not prune when something else runs nfd-master, even if it holds the finalizer", func() {
 		Expect(c.Create(ctx, &appsv1.Deployment{ObjectMeta: objectMeta("nfd-master")})).To(Succeed())
 		before := c.operands(ctx)

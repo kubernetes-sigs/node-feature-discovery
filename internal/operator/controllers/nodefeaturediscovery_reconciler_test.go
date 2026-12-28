@@ -205,6 +205,20 @@ var _ = Describe("Reconcile", func() {
 		Expect(err).To(MatchError(And(ContainSubstring("master error"), ContainSubstring("status error"))))
 	})
 
+	DescribeTable("deploys nothing next to an nfd-master that belongs to something else, and reports it", func(cause error) {
+		nfdCR := nfdv1.NodeFeatureDiscovery{}
+		masterError := fmt.Errorf("master error: %w", cause)
+		mockHelper.EXPECT().activeInstance(ctx, &nfdCR).Return(nil, nil)
+		mockHelper.EXPECT().handleMaster(ctx, &nfdCR).Return(masterError)
+		mockHelper.EXPECT().handleStatus(ctx, &nfdCR, masterError).Return(fmt.Errorf("status error"))
+
+		_, err := nfdr.Reconcile(ctx, &nfdCR)
+		Expect(err).To(MatchError(And(ContainSubstring(cause.Error()), ContainSubstring("status error"))))
+	},
+		Entry("when it is in the cache", &ownedByOtherError{"not ours"}),
+		Entry("when it is not in the cache yet", apierrors.NewAlreadyExists(schema.GroupResource{Resource: "deployments"}, "nfd-master")),
+	)
+
 	DescribeTable("does nothing when the active instance cannot be found", func(deletionTimestamp *metav1.Time) {
 		nfdCR := nfdv1.NodeFeatureDiscovery{ObjectMeta: metav1.ObjectMeta{DeletionTimestamp: deletionTimestamp}}
 		mockHelper.EXPECT().activeInstance(ctx, &nfdCR).Return(nil, fmt.Errorf("list error"))

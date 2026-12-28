@@ -182,6 +182,11 @@ func (r *nodeFeatureDiscoveryReconciler) Reconcile(ctx context.Context, nfdInsta
 	errs := make([]error, 0, 10)
 	logger.Info("reconciling master component")
 	err = r.helper.handleMaster(ctx, nfdInstance)
+	if _, ok := errors.AsType[*ownedByOtherError](err); ok || k8serrors.IsAlreadyExists(err) {
+		// Something else runs NFD in the namespace, or may do so: an nfd-master that
+		// already exists is not in the cache yet. Deploy nothing next to it.
+		return res, errors.Join(err, r.helper.handleStatus(ctx, nfdInstance, err))
+	}
 	errs = append(errs, err)
 
 	// The finalizer says that this NFD CR controls nfd-master, or did until its
