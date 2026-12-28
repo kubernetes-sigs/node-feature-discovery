@@ -18,8 +18,11 @@ package local
 
 import (
 	"context"
+	"github.com/prometheus/client_golang/prometheus/testutil"
+	"github.com/stretchr/testify/require"
 	"os"
 	"path/filepath"
+	"sigs.k8s.io/node-feature-discovery/pkg/utils"
 	"sync"
 	"testing"
 	"time"
@@ -182,4 +185,84 @@ func TestSetNotifyChannel_ConcurrentCalls(t *testing.T) {
 	// Cleanup
 	cancel()
 	testSrc.wg.Wait()
+}
+
+func TestDiscoveryFailures(t *testing.T) {
+	original := featureFilesDir
+	t.Cleanup(func() {
+		featureFilesDir = original
+	})
+
+	root := t.TempDir()
+	worker := &localSource{}
+
+	dirCounter := source.FeatureDiscoveryFailures.WithLabelValues(
+		utils.NodeName(), Name, "read_directory",
+	)
+	fileCounter := source.FeatureDiscoveryFailures.WithLabelValues(
+		utils.NodeName(), Name, "read_file",
+	)
+
+	dirBefore := testutil.ToFloat64(dirCounter)
+	fileBefore := testutil.ToFloat64(fileCounter)
+
+	// A missing optional directory is not a failure.
+	featureFilesDir = filepath.Join(root, "missing")
+	require.NoError(t, worker.Discover())
+	assert.Equal(t, dirBefore, testutil.ToFloat64(dirCounter))
+
+	// A symlink loop creates a directory access error even as root.
+	featureFilesDir = filepath.Join(root, "loop")
+	require.NoError(t, os.Symlink("loop", featureFilesDir))
+
+	require.NoError(t, worker.Discover())
+	assert.Equal(t, dirBefore+1, testutil.ToFloat64(dirCounter))
+	assert.Equal(t, fileBefore, testutil.ToFloat64(fileCounter))
+
+	// Use a readable directory with healthy and unreadable inputs.
+	featureFilesDir = filepath.Join(root, "features")
+	require.NoError(t, os.Mkdir(featureFilesDir, 0o755))
+
+	require.NoError(t, os.WriteFile(
+		filepath.Join(featureFilesDir, "healthy"),
+		[]byte("healthy=true\n"),
+		0o644,
+	))
+
+	// A dangling symlink exercises the same ENOENT path as a file that
+	// disappears between directory enumeration and reading its contents.
+	require.NoError(t, os.Symlink("missing-target", filepath.Join(featureFilesDir, "disappeared")))
+	require.NoError(t, worker.Discover())
+	assert.Equal(t, dirBefore+1, testutil.ToFloat64(dirCounter))
+	assert.Equal(t, fileBefore, testutil.ToFloat64(fileCounter))
+
+	badFile := filepath.Join(featureFilesDir, "bad")
+	require.NoError(t, os.Symlink("bad", badFile))
+
+	require.NoError(t, worker.Discover())
+
+	assert.Equal(t, dirBefore+1, testutil.ToFloat64(dirCounter))
+	assert.Equal(t, fileBefore+1, testutil.ToFloat64(fileCounter))
+
+	labels, err := worker.GetLabels()
+	require.NoError(t, err)
+	assert.Equal(t, "true", labels["healthy"])
+
+	// Recover the failed feature file.
+	require.NoError(t, os.Remove(badFile))
+	require.NoError(t, os.WriteFile(
+		badFile,
+		[]byte("recovered=true\n"),
+		0o644,
+	))
+
+	require.NoError(t, worker.Discover())
+
+	labels, err = worker.GetLabels()
+	require.NoError(t, err)
+	assert.Equal(t, "true", labels["healthy"])
+	assert.Equal(t, "true", labels["recovered"])
+
+	assert.Equal(t, dirBefore+1, testutil.ToFloat64(dirCounter))
+	assert.Equal(t, fileBefore+1, testutil.ToFloat64(fileCounter))
 }

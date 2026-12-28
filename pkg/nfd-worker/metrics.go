@@ -18,7 +18,9 @@ package nfdworker
 
 import (
 	"github.com/prometheus/client_golang/prometheus"
+	"sigs.k8s.io/node-feature-discovery/pkg/utils"
 	"sigs.k8s.io/node-feature-discovery/pkg/version"
+	"sigs.k8s.io/node-feature-discovery/source"
 )
 
 // When adding metric names, see https://prometheus.io/docs/practices/naming/#metric-names
@@ -55,4 +57,21 @@ var (
 // registerVersion exposes the Operator build version.
 func registerVersion(version string) {
 	buildInfo.SetToCurrentTime()
+}
+
+func newMetricsRegistry() *prometheus.Registry {
+	// Initialize the known series so a healthy worker exposes zero counts
+	// and a subsequent first failure can be observed by Prometheus.
+	node := utils.NodeName()
+	source.FeatureDiscoveryFailures.WithLabelValues(node, "kernel", "read_builtin_modules")
+	source.FeatureDiscoveryFailures.WithLabelValues(node, "local", "read_directory")
+	source.FeatureDiscoveryFailures.WithLabelValues(node, "local", "read_file")
+
+	registry := prometheus.NewRegistry()
+	registry.MustRegister(
+		buildInfo,
+		featureDiscoveryDuration,
+		source.FeatureDiscoveryFailures,
+	)
+	return registry
 }

@@ -19,7 +19,9 @@ package local
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -260,6 +262,9 @@ func getFeaturesFromFiles() (map[string]string, map[string]string, error) {
 			klog.InfoS("features directory does not exist", "path", featureFilesDir)
 			return features, labels, nil
 		}
+		source.FeatureDiscoveryFailures.WithLabelValues(
+			utils.NodeName(), Name, "read_directory",
+		).Inc()
 		return features, labels, fmt.Errorf("unable to access %v: %w", featureFilesDir, err)
 	}
 
@@ -272,6 +277,11 @@ func getFeaturesFromFiles() (map[string]string, map[string]string, error) {
 		lines, err := getFileContent(fileName)
 		if err != nil {
 			klog.ErrorS(err, "failed to read file", "fileName", fileName)
+			if !errors.Is(err, fs.ErrNotExist) {
+				source.FeatureDiscoveryFailures.WithLabelValues(
+					utils.NodeName(), Name, "read_file",
+				).Inc()
+			}
 			continue
 		}
 

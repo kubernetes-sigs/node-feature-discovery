@@ -17,7 +17,9 @@ limitations under the License.
 package kernel
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"strconv"
 
 	"k8s.io/klog/v2"
@@ -153,6 +155,11 @@ func (s *kernelSource) Discover() error {
 
 	if builtinMods, err := getBuiltinModules(); err != nil {
 		klog.ErrorS(err, "failed to get builtin kernel modules")
+		if !errors.Is(err, fs.ErrNotExist) {
+			source.FeatureDiscoveryFailures.WithLabelValues(
+				utils.NodeName(), Name, "read_builtin_modules",
+			).Inc()
+		}
 	} else {
 		enabledModules = append(enabledModules, builtinMods...)
 		haveModules = true

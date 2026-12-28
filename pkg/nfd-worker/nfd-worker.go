@@ -31,7 +31,6 @@ import (
 
 	"maps"
 
-	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/types"
@@ -506,8 +505,7 @@ func (w *nfdWorker) Run() error {
 	httpMux := http.NewServeMux()
 
 	// Register to metrics server
-	promRegistry := prometheus.NewRegistry()
-	promRegistry.MustRegister(buildInfo, featureDiscoveryDuration)
+	promRegistry := newMetricsRegistry()
 	httpMux.Handle("/metrics", promhttp.HandlerFor(promRegistry, promhttp.HandlerOpts{}))
 	registerVersion(version.Get())
 
