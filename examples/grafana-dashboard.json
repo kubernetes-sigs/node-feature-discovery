@@ -1396,7 +1396,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "builder",
-          "expr": "nfd_worker_feature_discovery_failures_total",
+          "expr": "nfd_worker_feature_discovery_failures_total > 0",
           "legendFormat": "{{node}} / {{source}} / {{operation}}",
           "range": true,
           "refId": "A"
