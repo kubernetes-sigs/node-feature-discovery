@@ -2,6 +2,8 @@ module sigs.k8s.io/node-feature-discovery
 
 go 1.27.0
 
+toolchain go1.27.5
+
 require (
 	github.com/Masterminds/semver/v3 v3.5.0
 	github.com/Masterminds/sprig/v3 v3.3.0
