@@ -123,3 +123,7 @@ if ! git diff --quiet; then
     echo "Helm README is not in sync. Run 'make helm-generate helm-generate-operator' to update"
     exit 1
 fi
+
+# Check that generated API references are in sync
+echo "Verifying generated API documentation"
+make verify-api-docs
