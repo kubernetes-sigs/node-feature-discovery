@@ -17,16 +17,19 @@ fi
 gcloud auth configure-docker
 
 # Build and push images
-IMAGE_ALL_PLATFORMS=linux/amd64,linux/arm64,linux/s390x,linux/ppc64le make push-all $MAKE_VARS
+export IMAGE_ALL_PLATFORMS=linux/amd64,linux/arm64,linux/s390x,linux/ppc64le
+make push-all $MAKE_VARS
 
 go install helm.sh/helm/v3/cmd/helm@$HELM_VERSION
 go install oras.land/oras/cmd/oras@$ORAS_VERSION
 
 make helm-push $VERSION_OVERRIDE $MAKE_VARS
 
-# Publish the operator image from master with the same version and branch tags.
+# Publish the operator image with the platforms, version and branch tags of the
+# NFD image.
+make push-all-operator $MAKE_VARS
+
+# Publish the operator chart from master, after the image that it points to.
 if [[ $_PULL_BASE_REF == master ]]; then
-    make image-operator $MAKE_VARS
-    make push-operator $MAKE_VARS
     make helm-push-operator $MAKE_VARS
 fi
