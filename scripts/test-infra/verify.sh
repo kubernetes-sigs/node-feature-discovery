@@ -55,6 +55,9 @@ logcheck -config "${this_dir}/logcheck.conf" ./cmd/... ./internal/... ./pkg/... 
 echo "Running unit tests"
 make test
 
+echo "Running envtest"
+make test-envtest
+
 # Upload coverage report (best-effort; coverage reporting must never gate CI).
 # The legacy Codecov uploader is deprecated and its download/key endpoints have
 # proven unreliable (e.g. the Keybase PGP key URL now returns a stub), so any

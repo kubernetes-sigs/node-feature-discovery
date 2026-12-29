@@ -567,6 +567,16 @@ test:
 	    ./api/operator/... ./cmd/... ./internal/... ./pkg/... ./source/...
 	cd api/nfd && GOTOOLCHAIN=${TOOOLCHAIN_MODE} $(GO_CMD) test -covermode=atomic -coverprofile=coverage.out ./...
 
+# Tests that need a kube-apiserver and etcd, but no cluster. setup-envtest
+# downloads the binaries on first use.
+SETUP_ENVTEST_VERSION ?= v0.25.3
+ENVTEST_K8S_VERSION ?= 1.37.0
+.PHONY: test-envtest
+test-envtest:
+	@# -count=1: the test cache does not see the manifests that kubectl and helm read
+	assets=`$(GO_CMD) run sigs.k8s.io/controller-runtime/tools/setup-envtest@$(SETUP_ENVTEST_VERSION) use -p path $(ENVTEST_K8S_VERSION)` && \
+	    KUBEBUILDER_ASSETS="$$assets" $(GO_CMD) test -count=1 ./test/envtest/...
+
 install-crds:
 	@if [ ! -f "${KUBECONFIG}" ]; then echo "[ERR] KUBECONFIG file not found: ${KUBECONFIG}"; exit 1; fi
 	kubectl apply -f deployment/base/nfd-crds/nfd-api-crds.yaml

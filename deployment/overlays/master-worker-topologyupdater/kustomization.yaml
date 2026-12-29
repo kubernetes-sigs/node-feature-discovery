@@ -20,3 +20,4 @@ components:
 - ../../components/topology-updater
 - ../../components/topology-updater-config
 - ../../components/master-config
+- ../../components/worker-nodefeature-policy

@@ -29,6 +29,8 @@ nfd-topology-updater are not changed.
 ## Requirements
 
 - Kubernetes v1.30 or later, for the `appArmorProfile` security context field.
+  The Kustomize overlay
+  [needs v1.32 or later](kustomize.md#older-kubernetes-versions).
 - AppArmor 4.0 or later userspace on every node the worker runs on (Ubuntu
   24.04 or later). The profile declares `abi <abi/4.0>`, which older
   `apparmor_parser` versions refuse to load.

@@ -1,0 +1,52 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: nfd-worker-own-node
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+    - apiGroups:
+      - nfd.k8s-sigs.io
+      apiVersions:
+      - "*"
+      operations:
+      - CREATE
+      - UPDATE
+      - DELETE
+      resources:
+      - nodefeatures
+      scope: "*"
+  matchConditions:
+  # Kustomize does not set the namespace inside expressions, so this matches the
+  # nfd-worker service account of every namespace.
+  - name: is-nfd-worker
+    expression: >-
+      request.userInfo.username.startsWith('system:serviceaccount:') &&
+      request.userInfo.username.endsWith(':nfd-worker')
+  variables:
+  # The API server puts the node of the pod in the token that the kubelet
+  # requests for it.
+  - name: workerNode
+    expression: >-
+      request.userInfo.?extra[?'authentication.kubernetes.io/node-name'][?0].orValue('')
+  - name: nodeFeature
+    expression: >-
+      request.operation == 'DELETE' ? oldObject : object
+  validations:
+  - expression: >-
+      variables.workerNode != ''
+    message: nfd-worker needs a service account token that is bound to its pod and contains the name of its node
+    reason: Forbidden
+  - expression: >-
+      variables.nodeFeature.metadata.name == variables.workerNode
+    messageExpression: >-
+      'nfd-worker on node ' + variables.workerNode +
+      ' may not write NodeFeature ' + variables.nodeFeature.metadata.name
+    reason: Forbidden
+  - expression: >-
+      variables.nodeFeature.metadata.?labels[?'nfd.node.kubernetes.io/node-name'].orValue('') == variables.workerNode
+    messageExpression: >-
+      'nfd-worker on node ' + variables.workerNode +
+      ' must set the label nfd.node.kubernetes.io/node-name to ' + variables.workerNode
+    reason: Forbidden

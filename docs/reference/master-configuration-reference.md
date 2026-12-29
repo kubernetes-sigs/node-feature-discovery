@@ -310,6 +310,11 @@ The `nodeFeatureNamespaceSelector` option specifies the NodeFeatures namespaces
 to watch, which can be selected by using `metav1.LabelSelector` as a type for
 this option. An empty value selects all namespaces to be watched.
 
+A client that can write NodeFeature objects in a watched namespace can label any
+node. It is recommended to select only the namespace of NFD and the namespaces of
+[extensions](../usage/customization-guide.md#nodefeature-custom-resource) that
+publish NodeFeature objects.
+
 Default: *empty*
 
 Example:

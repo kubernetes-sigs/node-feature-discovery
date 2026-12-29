@@ -95,6 +95,14 @@ roughly `ceil(1 / maxUnavailable) × per-wave pod-ready time`. With the serial
 Kubernetes default the rollout time grows linearly with node count and easily
 exceeds a 5-minute timeout on large clusters.
 
+### Admission policy for nfd-worker
+
+On Kubernetes v1.32 and later, the chart deploys a ValidatingAdmissionPolicy and
+a ValidatingAdmissionPolicyBinding by default. If you do not have permission to
+manage these cluster-scoped objects, set `worker.nodeFeaturePolicy.enable` to
+`false`. Otherwise, the upgrade fails. See
+[NodeFeature write access](https://kubernetes-sigs.github.io/node-feature-discovery/master/usage/nfd-worker.html#nodefeature-write-access).
+
 ### From v0.7 and older
 
 Please see
@@ -292,6 +300,7 @@ NFD.
 | worker.serviceAccount.name | string | `nil` | Name of the service account to use. If not set and create is true, a name is generated using the fullname template |
 | worker.revisionHistoryLimit | int | `nil` | Specifies the number of old history for the DaemonSet to retain to allow rollback. |
 | worker.rbac.create | bool | `true` | Create [RBAC](https://kubernetes.io/docs/reference/access-authn-authz/rbac/) configuration for nfd-worker. |
+| worker.nodeFeaturePolicy.enable | string | `"auto"` | Deploy a [ValidatingAdmissionPolicy](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/) that limits nfd-worker to the NodeFeature object of its own node. `auto` deploys it on Kubernetes v1.32 and later, `true` also on v1.30 and v1.31, and `false` never. [More info](https://kubernetes-sigs.github.io/node-feature-discovery/master/usage/nfd-worker.html#nodefeature-write-access). |
 | worker.mountUsrSrc | bool | `false` | Mount host path /usr/src inside the container. Does not work on systems without /usr/src AND a read-only /usr. |
 | worker.resources.limits | object | `{"memory":"512Mi"}` | Resource [limits](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#requests-and-limits) for the nfd-worker container. |
 | worker.resources.requests | object | `{"cpu":"5m","memory":"64Mi"}` | Resource [requests](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#requests-and-limits) for the nfd-worker container. |

@@ -13,7 +13,8 @@ See [Image variants](image-variants.md) for description of the different NFD
 container images available.
 
 [Using Kustomize](kustomize.md) provides straightforward deployment with
-`kubectl` integration and declarative customization.
+`kubectl` integration and declarative customization. The default overlays need
+Kubernetes v1.32 or later.
 
 [Using Helm](helm.md) provides easy management of NFD deployments with nice
 configuration management and easy upgrades.

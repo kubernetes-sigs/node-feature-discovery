@@ -40,4 +40,6 @@ chart parameters.
 
 ## Kubernetes compatibility
 
-Node Feature Discovery is compatible with Kubernetes v1.24 and later.
+Node Feature Discovery is compatible with Kubernetes v1.24 and later. The
+Kustomize overlays that deploy nfd-worker need Kubernetes v1.32 or later, see
+[Older Kubernetes versions](../deployment/kustomize.md#older-kubernetes-versions).

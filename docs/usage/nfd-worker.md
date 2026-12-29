@@ -66,3 +66,53 @@ file must be used, i.e. JSON (or YAML). For example:
 
 Configuration options specified from the command line will override those read
 from the config file.
+
+## NodeFeature write access
+
+nfd-worker writes only one [NodeFeature](custom-resources.md#nodefeature)
+object, the one of its own node. A
+[ValidatingAdmissionPolicy][validating-admission-policy] enforces this: the
+service account of nfd-worker can create, update or delete a NodeFeature object
+only if both the name of the object and its `nfd.node.kubernetes.io/node-name`
+label are the name of the node that the pod runs on. The API server reads the
+name of the node from the service account token of the pod.
+
+Whether the policy is deployed depends on the deployment method:
+
+- **Helm:** the `worker.nodeFeaturePolicy.enable`
+  [parameter](../deployment/helm.md#nfd-worker) controls the policy. The default,
+  `auto`, deploys it on Kubernetes v1.32 and later. `true` also deploys it on
+  v1.30 and v1.31. There, the `ServiceAccountTokenPodNodeInfo` feature gate of
+  kube-apiserver must be enabled, which is the default. If it is disabled,
+  nfd-worker cannot write any NodeFeature object. Helm only checks the
+  Kubernetes version when it installs or upgrades the chart. `helm template` does
+  not ask the cluster for its version, so set it with `--kube-version`.
+- **Kustomize:** every overlay that deploys nfd-worker includes the policy and
+  needs Kubernetes v1.32 or later. For older versions, see
+  [Older Kubernetes versions](../deployment/kustomize.md#older-kubernetes-versions).
+- **NFD Operator:** the policy is not deployed.
+
+To deploy the policy, you need permission to manage ValidatingAdmissionPolicy and
+ValidatingAdmissionPolicyBinding objects, which are cluster-scoped. Without that
+permission, set `worker.nodeFeaturePolicy.enable` to `false`. Otherwise,
+installing or upgrading the Helm chart fails.
+
+Kubernetes versions before v1.30 do not support the policy. Without it,
+nfd-worker can write all NodeFeature objects in its namespace.
+
+> **NOTE:** Give other clients that write NodeFeature objects a service account
+> of their own, see the
+> [customization guide](customization-guide.md#nodefeature-custom-resource). The
+> policy refuses their requests if they use the service account of nfd-worker.
+
+It is recommended to keep the default, a separate service account for each
+component. If nfd-worker shares one with another component, it also has the
+permissions of that component. The policy does not limit those:
+
+- With the service account of nfd-master, nfd-worker can change all nodes.
+- With the service account of nfd-gc, nfd-worker can delete all NodeFeature
+  objects. The Helm chart then leaves delete requests out of the policy, because
+  nfd-gc deletes the NodeFeature objects of removed nodes.
+
+<!-- Links -->
+[validating-admission-policy]: https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/

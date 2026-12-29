@@ -1,0 +1,138 @@
+suite: nfd-worker NodeFeature policy
+templates:
+  - worker-nodefeaturepolicy.yaml
+release:
+  name: nfd
+  namespace: nfd-system
+chart:
+  version: 0.0.0-test
+  appVersion: v0.0.0-test
+tests:
+  - it: matches the snapshot with default values on Kubernetes v1.32
+    capabilities:
+      majorVersion: 1
+      minorVersion: 32
+    asserts:
+      - matchSnapshot: {}
+
+  - it: is not rendered by default on Kubernetes v1.31
+    capabilities:
+      majorVersion: 1
+      minorVersion: 31
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: is rendered on Kubernetes v1.30 when enabled
+    capabilities:
+      majorVersion: 1
+      minorVersion: 30
+    set:
+      worker:
+        nodeFeaturePolicy:
+          enable: true
+    asserts:
+      - hasDocuments:
+          count: 2
+
+  - it: is not rendered on Kubernetes v1.29 when enabled
+    capabilities:
+      majorVersion: 1
+      minorVersion: 29
+    set:
+      worker:
+        nodeFeaturePolicy:
+          enable: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: is not rendered when disabled
+    capabilities:
+      majorVersion: 1
+      minorVersion: 32
+    set:
+      worker:
+        nodeFeaturePolicy:
+          enable: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: is not rendered without nfd-worker
+    capabilities:
+      majorVersion: 1
+      minorVersion: 32
+    set:
+      worker:
+        enable: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: uses the default when the values of an older release are reused
+    capabilities:
+      majorVersion: 1
+      minorVersion: 32
+    set:
+      worker:
+        nodeFeaturePolicy: null
+    asserts:
+      - hasDocuments:
+          count: 2
+
+  - it: applies to the configured service account and namespace
+    capabilities:
+      majorVersion: 1
+      minorVersion: 32
+    set:
+      namespaceOverride: other-ns
+      worker:
+        serviceAccount:
+          name: custom-worker
+    documentSelector:
+      path: kind
+      value: ValidatingAdmissionPolicy
+    asserts:
+      - equal:
+          path: spec.matchConditions[0].expression
+          value: request.userInfo.username == 'system:serviceaccount:other-ns:custom-worker'
+
+  - it: lets nfd-gc delete NodeFeatures with a shared service account
+    capabilities:
+      majorVersion: 1
+      minorVersion: 32
+    set:
+      worker:
+        serviceAccount:
+          name: shared
+      gc:
+        serviceAccount:
+          name: shared
+    documentSelector:
+      path: kind
+      value: ValidatingAdmissionPolicy
+    asserts:
+      - equal:
+          path: spec.matchConstraints.resourceRules[0].operations
+          value: [CREATE, UPDATE]
+
+  - it: covers deletion with a shared service account but without nfd-gc
+    capabilities:
+      majorVersion: 1
+      minorVersion: 32
+    set:
+      worker:
+        serviceAccount:
+          name: shared
+      gc:
+        enable: false
+        serviceAccount:
+          name: shared
+    documentSelector:
+      path: kind
+      value: ValidatingAdmissionPolicy
+    asserts:
+      - equal:
+          path: spec.matchConstraints.resourceRules[0].operations
+          value: [CREATE, UPDATE, DELETE]

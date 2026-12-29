@@ -187,6 +187,17 @@ them with:
 helm unittest -u deployment/helm/node-feature-discovery/
 ```
 
+The tests in `test/envtest/` deploy the Kustomize overlays and the Helm chart to
+a real kube-apiserver, without a cluster. They need `helm`. Run them with:
+
+```bash
+make test-envtest
+```
+
+This downloads kube-apiserver, etcd and kubectl with
+[setup-envtest](https://book.kubebuilder.io/reference/envtest) if they are not
+installed yet.
+
 End-to-end tests are built on top of the e2e test framework of Kubernetes, and,
 they required a cluster to run them on. For running the tests on your test
 cluster you need to specify the kubeconfig to be used:
@@ -287,7 +298,7 @@ the steps below.
 1. Install [kubectl](https://kubernetes.io/docs/tasks/tools/)
 1. Install [kustomize](https://github.com/kubernetes-sigs/kustomize)
 1. Install [tilt](https://docs.tilt.dev/install.html)
-1. Create a local Kubernetes cluster
+1. Create a local Kubernetes cluster, v1.32 or later
     - Create a local image registry first, for example with kind's
       [local registry setup](https://kind.sigs.k8s.io/docs/user/local-registry/)
     - Create a Kubernetes cluster. Please note that docker containers will be
