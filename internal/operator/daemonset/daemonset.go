@@ -36,7 +36,7 @@ import (
 type DaemonsetAPI interface {
 	SetTopologyDaemonsetAsDesired(ctx context.Context, nfdInstance *nfdv1.NodeFeatureDiscovery, topologyDS *appsv1.DaemonSet) error
 	SetWorkerDaemonsetAsDesired(ctx context.Context, nfdInstance *nfdv1.NodeFeatureDiscovery, workerDS *appsv1.DaemonSet) error
-	DeleteDaemonSet(ctx context.Context, namespace, name string) error
+	DeleteDaemonSet(ctx context.Context, nfdInstance *nfdv1.NodeFeatureDiscovery, name string) error
 	GetDaemonSet(ctx context.Context, namespace, name string) (*appsv1.DaemonSet, error)
 }
 
@@ -88,16 +88,16 @@ func (d *daemonset) SetTopologyDaemonsetAsDesired(ctx context.Context, nfdInstan
 	return controllerutil.SetControllerReference(nfdInstance, topologyDS, d.scheme)
 }
 
-func (d *daemonset) DeleteDaemonSet(ctx context.Context, namespace, name string) error {
-	ds := appsv1.DaemonSet{
-		ObjectMeta: metav1.ObjectMeta{
-			Namespace: namespace,
-			Name:      name,
-		},
+// DeleteDaemonSet deletes the daemonset if nfdInstance controls it. The
+// preconditions bind the request to the object that was checked: if it changed
+// or was replaced since, the call deletes nothing and returns a conflict error.
+func (d *daemonset) DeleteDaemonSet(ctx context.Context, nfdInstance *nfdv1.NodeFeatureDiscovery, name string) error {
+	ds, err := d.GetDaemonSet(ctx, nfdInstance.Namespace, name)
+	if err == nil && metav1.IsControlledBy(ds, nfdInstance) {
+		err = d.client.Delete(ctx, ds, client.Preconditions{UID: &ds.UID, ResourceVersion: &ds.ResourceVersion})
 	}
-	err := d.client.Delete(ctx, &ds)
-	if err != nil && client.IgnoreNotFound(err) != nil {
-		return fmt.Errorf("failed to delete daemonset %s/%s: %w", namespace, name, err)
+	if client.IgnoreNotFound(err) != nil {
+		return fmt.Errorf("failed to delete daemonset %s/%s: %w", nfdInstance.Namespace, name, err)
 	}
 	return nil
 }

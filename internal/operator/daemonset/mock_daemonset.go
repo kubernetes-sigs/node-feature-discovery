@@ -43,17 +43,17 @@ func (m *MockDaemonsetAPI) EXPECT() *MockDaemonsetAPIMockRecorder {
 }
 
 // DeleteDaemonSet mocks base method.
-func (m *MockDaemonsetAPI) DeleteDaemonSet(ctx context.Context, namespace, name string) error {
+func (m *MockDaemonsetAPI) DeleteDaemonSet(ctx context.Context, nfdInstance *v10.NodeFeatureDiscovery, name string) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "DeleteDaemonSet", ctx, namespace, name)
+	ret := m.ctrl.Call(m, "DeleteDaemonSet", ctx, nfdInstance, name)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // DeleteDaemonSet indicates an expected call of DeleteDaemonSet.
-func (mr *MockDaemonsetAPIMockRecorder) DeleteDaemonSet(ctx, namespace, name any) *gomock.Call {
+func (mr *MockDaemonsetAPIMockRecorder) DeleteDaemonSet(ctx, nfdInstance, name any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteDaemonSet", reflect.TypeOf((*MockDaemonsetAPI)(nil).DeleteDaemonSet), ctx, namespace, name)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteDaemonSet", reflect.TypeOf((*MockDaemonsetAPI)(nil).DeleteDaemonSet), ctx, nfdInstance, name)
 }
 
 // GetDaemonSet mocks base method.

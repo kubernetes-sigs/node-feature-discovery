@@ -33,7 +33,7 @@ import (
 
 type ConfigMapAPI interface {
 	SetWorkerConfigMapAsDesired(ctx context.Context, nfdInstance *nfdv1.NodeFeatureDiscovery, workerCM *corev1.ConfigMap) error
-	DeleteConfigMap(ctx context.Context, namespace, name string) error
+	DeleteConfigMap(ctx context.Context, nfdInstance *nfdv1.NodeFeatureDiscovery, name string) error
 }
 
 type configMap struct {
@@ -55,16 +55,17 @@ func (c *configMap) SetWorkerConfigMapAsDesired(ctx context.Context, nfdInstance
 	return controllerutil.SetControllerReference(nfdInstance, cm, c.scheme)
 }
 
-func (c *configMap) DeleteConfigMap(ctx context.Context, namespace, name string) error {
-	cm := corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{
-			Namespace: namespace,
-			Name:      name,
-		},
+// DeleteConfigMap deletes the configmap if nfdInstance controls it. The
+// preconditions bind the request to the object that was checked: if it changed
+// or was replaced since, the call deletes nothing and returns a conflict error.
+func (c *configMap) DeleteConfigMap(ctx context.Context, nfdInstance *nfdv1.NodeFeatureDiscovery, name string) error {
+	cm := &corev1.ConfigMap{}
+	err := c.client.Get(ctx, client.ObjectKey{Namespace: nfdInstance.Namespace, Name: name}, cm)
+	if err == nil && metav1.IsControlledBy(cm, nfdInstance) {
+		err = c.client.Delete(ctx, cm, client.Preconditions{UID: &cm.UID, ResourceVersion: &cm.ResourceVersion})
 	}
-	err := c.client.Delete(ctx, &cm)
-	if err != nil && client.IgnoreNotFound(err) != nil {
-		return fmt.Errorf("failed to delete configmap %s/%s: %w", namespace, name, err)
+	if client.IgnoreNotFound(err) != nil {
+		return fmt.Errorf("failed to delete configmap %s/%s: %w", nfdInstance.Namespace, name, err)
 	}
 	return nil
 }

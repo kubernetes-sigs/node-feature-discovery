@@ -41,6 +41,21 @@ func (m *MocknodeFeatureDiscoveryHelperAPI) EXPECT() *MocknodeFeatureDiscoveryHe
 	return m.recorder
 }
 
+// activeInstance mocks base method.
+func (m *MocknodeFeatureDiscoveryHelperAPI) activeInstance(ctx context.Context, nfdInstance *v1.NodeFeatureDiscovery) (*v1.NodeFeatureDiscovery, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "activeInstance", ctx, nfdInstance)
+	ret0, _ := ret[0].(*v1.NodeFeatureDiscovery)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// activeInstance indicates an expected call of activeInstance.
+func (mr *MocknodeFeatureDiscoveryHelperAPIMockRecorder) activeInstance(ctx, nfdInstance any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "activeInstance", reflect.TypeOf((*MocknodeFeatureDiscoveryHelperAPI)(nil).activeInstance), ctx, nfdInstance)
+}
+
 // finalizeComponents mocks base method.
 func (m *MocknodeFeatureDiscoveryHelperAPI) finalizeComponents(ctx context.Context, nfdInstance *v1.NodeFeatureDiscovery) error {
 	m.ctrl.T.Helper()
@@ -99,17 +114,17 @@ func (mr *MocknodeFeatureDiscoveryHelperAPIMockRecorder) handlePrune(ctx, nfdIns
 }
 
 // handleStatus mocks base method.
-func (m *MocknodeFeatureDiscoveryHelperAPI) handleStatus(ctx context.Context, nfdInstance *v1.NodeFeatureDiscovery) error {
+func (m *MocknodeFeatureDiscoveryHelperAPI) handleStatus(ctx context.Context, nfdInstance *v1.NodeFeatureDiscovery, reconcileErr error) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "handleStatus", ctx, nfdInstance)
+	ret := m.ctrl.Call(m, "handleStatus", ctx, nfdInstance, reconcileErr)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // handleStatus indicates an expected call of handleStatus.
-func (mr *MocknodeFeatureDiscoveryHelperAPIMockRecorder) handleStatus(ctx, nfdInstance any) *gomock.Call {
+func (mr *MocknodeFeatureDiscoveryHelperAPIMockRecorder) handleStatus(ctx, nfdInstance, reconcileErr any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "handleStatus", reflect.TypeOf((*MocknodeFeatureDiscoveryHelperAPI)(nil).handleStatus), ctx, nfdInstance)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "handleStatus", reflect.TypeOf((*MocknodeFeatureDiscoveryHelperAPI)(nil).handleStatus), ctx, nfdInstance, reconcileErr)
 }
 
 // handleTopology mocks base method.
@@ -152,6 +167,20 @@ func (m *MocknodeFeatureDiscoveryHelperAPI) hasFinalizer(nfdInstance *v1.NodeFea
 func (mr *MocknodeFeatureDiscoveryHelperAPIMockRecorder) hasFinalizer(nfdInstance any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "hasFinalizer", reflect.TypeOf((*MocknodeFeatureDiscoveryHelperAPI)(nil).hasFinalizer), nfdInstance)
+}
+
+// markActive mocks base method.
+func (m *MocknodeFeatureDiscoveryHelperAPI) markActive(ctx context.Context, instance *v1.NodeFeatureDiscovery) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "markActive", ctx, instance)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// markActive indicates an expected call of markActive.
+func (mr *MocknodeFeatureDiscoveryHelperAPIMockRecorder) markActive(ctx, instance any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "markActive", reflect.TypeOf((*MocknodeFeatureDiscoveryHelperAPI)(nil).markActive), ctx, instance)
 }
 
 // removeFinalizer mocks base method.

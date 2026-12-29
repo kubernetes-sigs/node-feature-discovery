@@ -29,6 +29,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
 	ctrlclient "sigs.k8s.io/controller-runtime/pkg/client"
 	nfdv1 "sigs.k8s.io/node-feature-discovery/api/operator/v1"
 	"sigs.k8s.io/node-feature-discovery/internal/operator/client"
@@ -140,33 +141,75 @@ var _ = Describe("DeleteDaemonSet", func() {
 	ctx := context.Background()
 	name := "ds-name"
 	namespace := "ds-namespace"
-
-	expectedDS := &appsv1.DaemonSet{
-		ObjectMeta: metav1.ObjectMeta{
-			Namespace: namespace,
-			Name:      name,
-		},
+	nfdCR := &nfdv1.NodeFeatureDiscovery{
+		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: "nfd", UID: "nfd-uid"},
 	}
+	owner := func(uid types.UID, controller bool) metav1.OwnerReference {
+		return metav1.OwnerReference{Kind: "NodeFeatureDiscovery", Name: "nfd", UID: uid, Controller: &controller}
+	}
+	// existing makes the client return a daemonset with these owners.
+	existing := func(owners ...metav1.OwnerReference) *appsv1.DaemonSet {
+		ds := &appsv1.DaemonSet{
+			ObjectMeta: metav1.ObjectMeta{
+				Namespace:       namespace,
+				Name:            name,
+				UID:             "ds-uid",
+				ResourceVersion: "42",
+				OwnerReferences: owners,
+			},
+		}
+		clnt.EXPECT().Get(ctx, ctrlclient.ObjectKey{Namespace: namespace, Name: name}, gomock.Any()).DoAndReturn(
+			func(_ interface{}, _ interface{}, obj *appsv1.DaemonSet, _ ...ctrlclient.GetOption) error {
+				ds.DeepCopyInto(obj)
+				return nil
+			},
+		)
+		return ds
+	}
+	uid, resourceVersion := types.UID("ds-uid"), "42"
+	preconditions := ctrlclient.Preconditions{UID: &uid, ResourceVersion: &resourceVersion}
 
-	It("failure to delete daemonset from the cluster", func() {
-		clnt.EXPECT().Delete(ctx, expectedDS).Return(fmt.Errorf("some error"))
+	It("deletes a daemonset that the NFD CR controls, bound to its UID and resource version", func() {
+		clnt.EXPECT().Delete(ctx, existing(owner("nfd-uid", true)), preconditions).Return(nil)
 
-		err := daemonsetAPI.DeleteDaemonSet(ctx, namespace, name)
-		Expect(err).To(HaveOccurred())
+		Expect(daemonsetAPI.DeleteDaemonSet(ctx, nfdCR, name)).To(Succeed())
 	})
+
+	// The mock client fails the test on a delete that is not expected.
+	DescribeTable("leaves a daemonset alone that the NFD CR does not control", func(owners ...metav1.OwnerReference) {
+		existing(owners...)
+
+		Expect(daemonsetAPI.DeleteDaemonSet(ctx, nfdCR, name)).To(Succeed())
+	},
+		Entry("no owner"),
+		Entry("controlled by another NFD CR", owner("other-uid", true)),
+		Entry("owned but not controlled by the NFD CR", owner("nfd-uid", false)),
+	)
 
 	It("daemonset is not present in the cluster", func() {
-		clnt.EXPECT().Delete(ctx, expectedDS).Return(apierrors.NewNotFound(schema.GroupResource{}, "whatever"))
+		clnt.EXPECT().Get(ctx, gomock.Any(), gomock.Any()).Return(apierrors.NewNotFound(schema.GroupResource{}, "whatever"))
 
-		err := daemonsetAPI.DeleteDaemonSet(ctx, namespace, name)
-		Expect(err).To(BeNil())
+		Expect(daemonsetAPI.DeleteDaemonSet(ctx, nfdCR, name)).To(Succeed())
 	})
 
-	It("daemonset deleted successfully", func() {
-		clnt.EXPECT().Delete(ctx, expectedDS).Return(nil)
+	It("daemonset is gone before it can be deleted", func() {
+		clnt.EXPECT().Delete(ctx, existing(owner("nfd-uid", true)), preconditions).
+			Return(apierrors.NewNotFound(schema.GroupResource{}, "whatever"))
 
-		err := daemonsetAPI.DeleteDaemonSet(ctx, namespace, name)
-		Expect(err).To(BeNil())
+		Expect(daemonsetAPI.DeleteDaemonSet(ctx, nfdCR, name)).To(Succeed())
+	})
+
+	It("failure to get the daemonset", func() {
+		clnt.EXPECT().Get(ctx, gomock.Any(), gomock.Any()).Return(fmt.Errorf("some error"))
+
+		Expect(daemonsetAPI.DeleteDaemonSet(ctx, nfdCR, name)).To(MatchError(ContainSubstring("some error")))
+	})
+
+	It("daemonset changed or was replaced before it can be deleted", func() {
+		clnt.EXPECT().Delete(ctx, existing(owner("nfd-uid", true)), preconditions).
+			Return(apierrors.NewConflict(schema.GroupResource{}, name, fmt.Errorf("some error")))
+
+		Expect(apierrors.IsConflict(daemonsetAPI.DeleteDaemonSet(ctx, nfdCR, name))).To(BeTrue())
 	})
 })
 

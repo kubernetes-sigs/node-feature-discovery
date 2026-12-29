@@ -70,6 +70,20 @@ func (mr *MockStatusAPIMockRecorder) GetConditions(ctx, nfdInstance any) *gomock
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetConditions", reflect.TypeOf((*MockStatusAPI)(nil).GetConditions), ctx, nfdInstance)
 }
 
+// GetOwnedByOtherInstanceConditions mocks base method.
+func (m *MockStatusAPI) GetOwnedByOtherInstanceConditions(message string) []v1.Condition {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetOwnedByOtherInstanceConditions", message)
+	ret0, _ := ret[0].([]v1.Condition)
+	return ret0
+}
+
+// GetOwnedByOtherInstanceConditions indicates an expected call of GetOwnedByOtherInstanceConditions.
+func (mr *MockStatusAPIMockRecorder) GetOwnedByOtherInstanceConditions(message any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetOwnedByOtherInstanceConditions", reflect.TypeOf((*MockStatusAPI)(nil).GetOwnedByOtherInstanceConditions), message)
+}
+
 // MockstatusHelperAPI is a mock of statusHelperAPI interface.
 type MockstatusHelperAPI struct {
 	ctrl     *gomock.Controller

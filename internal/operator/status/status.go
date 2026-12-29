@@ -50,6 +50,8 @@ const (
 	conditionNFDGCDeploymentDegraded      = "NFDGCDegraded"
 	conditionNFDGCDeploymentProgressing   = "NFDGCDeploymentProgressing"
 
+	conditionOwnedByOtherInstance = "OwnedByOtherInstance"
+
 	conditionIsFalseReason = "ConditionNotBeingMetCurrently"
 
 	// ConditionAvailable indicates that the resources maintained by the operator,
@@ -76,6 +78,7 @@ const (
 
 type StatusAPI interface {
 	GetConditions(ctx context.Context, nfdInstance *nfdv1.NodeFeatureDiscovery) []metav1.Condition
+	GetOwnedByOtherInstanceConditions(message string) []metav1.Condition
 	AreConditionsEqual(prevConditions, newConditions []metav1.Condition) bool
 }
 
@@ -115,6 +118,13 @@ func (s *status) GetConditions(ctx context.Context, nfdInstance *nfdv1.NodeFeatu
 	}
 
 	return getAvailableConditions()
+}
+
+// GetOwnedByOtherInstanceConditions returns the conditions of an NFD CR that
+// cannot deploy its components, or one of them, because it does not control
+// what is there. The message says what that is.
+func (s *status) GetOwnedByOtherInstanceConditions(message string) []metav1.Condition {
+	return getDegradedConditions(conditionOwnedByOtherInstance, message)
 }
 
 func (s *status) AreConditionsEqual(prevConditions, newConditions []metav1.Condition) bool {

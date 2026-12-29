@@ -96,6 +96,19 @@ var _ = Describe("GetConditions", func() {
 	)
 })
 
+var _ = Describe("GetOwnedByOtherInstanceConditions", func() {
+	It("reports Degraded and nothing else", func() {
+		st := &status{}
+
+		compareConditions(st.GetOwnedByOtherInstanceConditions("some message"), []metav1.Condition{
+			{Type: "Available", Status: metav1.ConditionFalse, Reason: "ConditionNotBeingMetCurrently"},
+			{Type: "Upgradeable", Status: metav1.ConditionFalse, Reason: "ConditionNotBeingMetCurrently"},
+			{Type: "Progressing", Status: metav1.ConditionFalse, Reason: "ConditionNotBeingMetCurrently"},
+			{Type: "Degraded", Status: metav1.ConditionTrue, Reason: "OwnedByOtherInstance", Message: "some message"},
+		})
+	})
+})
+
 var _ = Describe("AreConditionsEqual", func() {
 	It("testing various use-cases", func() {
 		st := &status{}
