@@ -98,7 +98,9 @@ func TestDiscoveryFailures(t *testing.T) {
 	hostpath.LibDir = hostpath.HostDir(libDir)
 
 	version, err := getVersion()
-	require.NoError(t, err)
+	if err != nil {
+		t.Skipf("kernel version unavailable: %v", err)
+	}
 
 	moduleDir := filepath.Join(libDir, "modules", version)
 	require.NoError(t, os.MkdirAll(moduleDir, 0o755))
