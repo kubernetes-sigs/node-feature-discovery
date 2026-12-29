@@ -133,6 +133,8 @@ E2E_TEST_CONFIG ?=
 E2E_PULL_IF_NOT_PRESENT ?= false
 E2E_TEST_FULL_IMAGE ?= false
 E2E_GINKGO_LABEL_FILTER ?=
+E2E_OPERATOR_IMAGE_REPO ?=
+E2E_OPERATOR_IMAGE_TAG ?= $(OPERATOR_IMAGE_TAG_NAME)
 
 BUILD_FLAGS = -tags osusergo,netgo \
               -ldflags "-s -w -extldflags=-static -X sigs.k8s.io/node-feature-discovery/pkg/version.version=$(VERSION) -X sigs.k8s.io/node-feature-discovery/pkg/utils/hostpath.pathPrefix=$(HOSTMOUNT_PREFIX)"
@@ -575,21 +577,25 @@ e2e-test:
 	@if [ ! -f "${KUBECONFIG}" ]; then echo "[ERR] KUBECONFIG file not found: ${KUBECONFIG}"; exit 1; fi
 	$(GO_CMD) test -timeout=1h -v ./test/e2e/ -args \
 	    -nfd.repo=$(IMAGE_REPO) -nfd.tag=$(IMAGE_TAG_NAME) \
+	    -nfd.operator-repo=$(E2E_OPERATOR_IMAGE_REPO) -nfd.operator-tag=$(E2E_OPERATOR_IMAGE_TAG) \
 	    -kubeconfig=$(KUBECONFIG) \
 	    -nfd.e2e-config=$(E2E_TEST_CONFIG) \
 	    -nfd.pull-if-not-present=$(E2E_PULL_IF_NOT_PRESENT) \
 	    -ginkgo.focus="\[k8s-sigs\/node-feature-discovery\]" \
 	    -ginkgo.label-filter=$(E2E_GINKGO_LABEL_FILTER) \
+	    $(if $(E2E_OPERATOR_IMAGE_REPO),-ginkgo.fail-on-empty) \
 	    -ginkgo.v \
 	    $(if $(OPENSHIFT),-nfd.openshift,)
 	if [ "$(E2E_TEST_FULL_IMAGE)" = "true" ]; then \
 	    $(GO_CMD) test -timeout=1h -v ./test/e2e/ -args \
 	        -nfd.repo=$(IMAGE_REPO) -nfd.tag=$(IMAGE_TAG_NAME)-full \
+	        -nfd.operator-repo=$(E2E_OPERATOR_IMAGE_REPO) -nfd.operator-tag=$(E2E_OPERATOR_IMAGE_TAG) \
 	        -kubeconfig=$(KUBECONFIG) \
 	        -nfd.e2e-config=$(E2E_TEST_CONFIG) \
 	        -nfd.pull-if-not-present=$(E2E_PULL_IF_NOT_PRESENT) \
 	        -ginkgo.focus="\[k8s-sigs\/node-feature-discovery\]" \
 	        -ginkgo.label-filter=$(E2E_GINKGO_LABEL_FILTER) \
+	        $(if $(E2E_OPERATOR_IMAGE_REPO),-ginkgo.fail-on-empty) \
 	        -ginkgo.v \
 	        $(if $(OPENSHIFT),-nfd.openshift,); \
 	fi
