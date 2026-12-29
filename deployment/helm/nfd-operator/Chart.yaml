@@ -8,8 +8,8 @@ type: application
 version: 0.1.0
 appVersion: master
 sources:
- - https://github.com/kubernetes-sigs/node-feature-discovery-operator
-home: https://github.com/kubernetes-sigs/node-feature-discovery-operator
+ - https://github.com/kubernetes-sigs/node-feature-discovery
+home: https://github.com/kubernetes-sigs/node-feature-discovery
 keywords:
   - feature-discovery
   - feature-detection
