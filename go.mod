@@ -14,7 +14,7 @@ require (
 	github.com/k8stopologyawareschedwg/podfingerprint v0.3.0
 	github.com/klauspost/cpuid/v2 v2.4.2
 	github.com/onsi/ginkgo/v2 v2.37.0
-	github.com/onsi/gomega v1.46.0
+	github.com/onsi/gomega v1.47.4
 	github.com/opencontainers/image-spec v1.1.1
 	github.com/opencontainers/runc v1.6.0
 	github.com/prometheus/client_golang v1.25.0
