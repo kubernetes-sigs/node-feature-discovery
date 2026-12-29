@@ -119,6 +119,16 @@ node has loaded: a loaded profile in unconfined or complain mode, such as
 `runc` or `crun` on Ubuntu 26.04, passes the check and enforces nothing. RBAC
 on NodeFeatureDiscovery objects remains the security boundary.
 
+## Multiple parallel deployments
+
+If the cluster runs more than one NFD deployment, each in its own namespace,
+set a different `spec.instance` name in each NodeFeatureDiscovery object. The
+operator passes the name to nfd-master and to the prune Job as the
+[`-instance`](../reference/master-commandline-reference.md#-instance) flag, so
+that each deployment keeps its own record of the labels, annotations and
+extended resources it manages, and removes only those. Taints are not
+separated.
+
 ## Uninstallation
 
 If you followed the deployment instructions above you can uninstall NFD with:

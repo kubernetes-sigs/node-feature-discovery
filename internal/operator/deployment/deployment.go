@@ -228,8 +228,12 @@ func getMasterPort(nfdInstance *nfdv1.NodeFeatureDiscovery) int {
 // -resource-labels flag in NFD v0.17.0 and exits on unknown flags. Extended
 // resources are managed with NodeFeatureRule objects instead.
 func getArgs(nfdInstance *nfdv1.NodeFeatureDiscovery) []string {
-	args := make([]string, 0, 4)
+	args := make([]string, 0, 5)
 	args = append(args, fmt.Sprintf("--port=%d", getMasterPort(nfdInstance)))
+	if nfdInstance.Spec.Instance != "" {
+		args = append(args, fmt.Sprintf("--instance=%s", nfdInstance.Spec.Instance))
+	}
+
 	if len(nfdInstance.Spec.ExtraLabelNs) != 0 {
 		args = append(args, fmt.Sprintf("--extra-label-ns=%s", strings.Join(nfdInstance.Spec.ExtraLabelNs, ",")))
 	}

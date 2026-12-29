@@ -87,7 +87,7 @@ func (j *job) CreatePruneJob(ctx context.Context, nfdInstance *nfdv1.NodeFeature
 							Command: []string{
 								"nfd-master",
 							},
-							Args:            []string{"-prune"},
+							Args:            getArgs(nfdInstance),
 							Env:             getEnvs(),
 							SecurityContext: getSecurityContext(),
 						},
@@ -103,6 +103,17 @@ func (j *job) CreatePruneJob(ctx context.Context, nfdInstance *nfdv1.NodeFeature
 	}
 
 	return j.client.Create(ctx, &pruneJob)
+}
+
+// getArgs passes the instance name that the nfd-master Deployment gets. Without
+// it, nfd-master prunes the labels that the default deployment recorded and
+// leaves those of this instance on the nodes.
+func getArgs(nfdInstance *nfdv1.NodeFeatureDiscovery) []string {
+	args := []string{"-prune"}
+	if nfdInstance.Spec.Instance != "" {
+		args = append(args, fmt.Sprintf("--instance=%s", nfdInstance.Spec.Instance))
+	}
+	return args
 }
 
 func getImagePullPolicy(nfdInstance *nfdv1.NodeFeatureDiscovery) corev1.PullPolicy {
