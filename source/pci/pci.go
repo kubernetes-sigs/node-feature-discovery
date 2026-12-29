@@ -40,6 +40,29 @@ const DeviceFeature = "device"
 type Config struct {
 	DeviceClassWhitelist []string `json:"deviceClassWhitelist,omitempty"`
 	DeviceLabelFields    []string `json:"deviceLabelFields,omitempty"`
+	// ExtraDeviceAttributes names the optional pci.device attributes to
+	// publish: pciBusID, numaNode, pcieRoot, pciePath and physfn. None are
+	// published by default, as each one grows the NodeFeature object.
+	ExtraDeviceAttributes []string `json:"extraDeviceAttributes,omitempty"`
+}
+
+// enabledExtraDevAttrs returns the set of valid names in the
+// extraDeviceAttributes config option and logs the names it ignores.
+func enabledExtraDevAttrs(names []string) map[string]bool {
+	enabled := make(map[string]bool, len(names))
+	var invalid []string
+	for _, name := range names {
+		switch name {
+		case pciBusIDAttr, numaNodeAttr, pcieRootAttr, pciePathAttr, physfnAttr:
+			enabled[name] = true
+		default:
+			invalid = append(invalid, name)
+		}
+	}
+	if len(invalid) > 0 {
+		klog.InfoS("ignoring invalid fields in extraDeviceAttributes", "invalidFieldNames", invalid)
+	}
+	return enabled
 }
 
 // newDefaultConfig returns a new config with pre-populated defaults
@@ -141,7 +164,7 @@ func (s *pciSource) GetLabels() (source.FeatureLabels, error) {
 func (s *pciSource) Discover() error {
 	s.features = nfdv1alpha1.NewFeatures()
 
-	devs, err := detectPci()
+	devs, err := detectPci(enabledExtraDevAttrs(s.config.ExtraDeviceAttributes))
 	if err != nil {
 		return fmt.Errorf("failed to detect PCI devices: %s", err.Error())
 	}

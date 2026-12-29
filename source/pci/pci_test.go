@@ -17,6 +17,7 @@ limitations under the License.
 package pci
 
 import (
+	"maps"
 	"path/filepath"
 	"testing"
 
@@ -35,6 +36,18 @@ func TestSingletonPciSource(t *testing.T) {
 
 	assert.Nil(t, err, err)
 	assert.Empty(t, l)
+}
+
+// withDeviceAttrs returns a copy of features with attrs(i) added to the
+// attributes of the i-th pci.device instance.
+func withDeviceAttrs(t *testing.T, features *nfdv1alpha1.Features, attrs func(i int) map[string]string) *nfdv1alpha1.Features {
+	t.Helper()
+	f := features.DeepCopy()
+	elems := f.Instances[DeviceFeature].Elements
+	for i := range elems {
+		maps.Copy(elems[i].Attributes, attrs(i))
+	}
+	return f
 }
 
 func TestPciSource(t *testing.T) {
@@ -152,22 +165,54 @@ func TestPciSource(t *testing.T) {
 		},
 	}
 
+	// The rootfs-1 devices, in the order detectPci returns them, are all on
+	// NUMA node 0. Their sysfs entries are directories rather than links, and
+	// none is a VF, so pcieRoot, pciePath and physfn never appear.
+	rootfs1BusIDs := []string{"0000:00:04.0", "0000:00:11.1", "0000:00:11.5", "0000:00:14.2", "0000:00:16.0", "0000:00:1c.0", "0000:00:1f.5", "0000:02:00.0", "0000:3b:00.0", "0000:3f:00.0"}
+	allExtra := withDeviceAttrs(t, expectedFeatures["rootfs-1"], func(i int) map[string]string {
+		return map[string]string{"pciBusID": rootfs1BusIDs[i], "numaNode": "0"}
+	})
+	numaOnly := withDeviceAttrs(t, expectedFeatures["rootfs-1"], func(int) map[string]string {
+		return map[string]string{"numaNode": "0"}
+	})
+	withExtra := func(names ...string) *Config {
+		c := newDefaultConfig()
+		c.ExtraDeviceAttributes = names
+		return c
+	}
+	defaultLabels := source.FeatureLabels{
+		"0300_1a03.present":       true,
+		"0b40_8086.present":       true,
+		"0b40_8086.sriov.capable": true,
+	}
+
 	// Specify test cases
 	tests := []struct {
 		name           string
 		config         *Config
 		rootfs         string
+		features       *nfdv1alpha1.Features
 		expectErr      bool
 		expectedLabels source.FeatureLabels
 	}{
 		{
-			name:   "detect with default config",
-			rootfs: "rootfs-1",
-			expectedLabels: source.FeatureLabels{
-				"0300_1a03.present":       true,
-				"0b40_8086.present":       true,
-				"0b40_8086.sriov.capable": true,
-			},
+			name:           "detect with default config",
+			rootfs:         "rootfs-1",
+			expectedLabels: defaultLabels,
+		},
+		{
+			name:           "extra device attributes listed",
+			rootfs:         "rootfs-1",
+			config:         withExtra("pciBusID", "numaNode", "pcieRoot", "pciePath", "physfn"),
+			features:       allExtra,
+			expectedLabels: defaultLabels,
+		},
+		{
+			name:           "unknown extra device attribute ignored",
+			rootfs:         "rootfs-1",
+			config:         withExtra("numaNode", "foo"),
+			features:       numaOnly,
+			expectedLabels: defaultLabels,
 		},
 		{
 			name:   "test config with empty DeviceLabelFields",
@@ -214,6 +259,20 @@ func TestPciSource(t *testing.T) {
 			},
 		},
 		{
+			name:   "new attrs rejected as label fields",
+			rootfs: "rootfs-1",
+			config: &Config{
+				DeviceClassWhitelist:  []string{"0b40"},
+				DeviceLabelFields:     []string{"pciBusID", "numaNode", "pcieRoot", "pciePath", "physfn", "vendor"},
+				ExtraDeviceAttributes: []string{"pciBusID", "numaNode", "pcieRoot", "pciePath", "physfn"},
+			},
+			features: allExtra,
+			expectedLabels: source.FeatureLabels{
+				"8086.present":       true,
+				"8086.sriov.capable": true,
+			},
+		},
+		{
 			name:           "test empty sysfs",
 			rootfs:         "rootfs-empty",
 			expectErr:      true,
@@ -242,13 +301,53 @@ func TestPciSource(t *testing.T) {
 			}
 
 			// Check features
+			want := tc.features
+			if want == nil {
+				want = expectedFeatures[tc.rootfs]
+			}
 			f := testSrc.GetFeatures()
-			assert.Equal(t, expectedFeatures[tc.rootfs], f)
+			assert.Equal(t, want, f)
 
 			// Check labels
 			l, err := testSrc.GetLabels()
 			assert.Nil(t, err, err)
 			assert.Equal(t, tc.expectedLabels, l)
+		})
+	}
+}
+
+func TestEnabledExtraDevAttrs(t *testing.T) {
+	testCases := []struct {
+		name     string
+		names    []string
+		expected []string
+	}{
+		{
+			name:     "nil list enables none",
+			names:    nil,
+			expected: nil,
+		},
+		{
+			name:     "all five names enabled",
+			names:    []string{"pciBusID", "numaNode", "pcieRoot", "pciePath", "physfn"},
+			expected: []string{"pciBusID", "numaNode", "pcieRoot", "pciePath", "physfn"},
+		},
+		{
+			name:     "unknown and miscased names dropped",
+			names:    []string{"foo", "physfn", "pcieroot", "PCIBusID", "vendor", "numa_node"},
+			expected: []string{"physfn"},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			var enabled []string
+			for name, on := range enabledExtraDevAttrs(tc.names) {
+				if on {
+					enabled = append(enabled, name)
+				}
+			}
+			assert.ElementsMatch(t, tc.expected, enabled)
 		})
 	}
 }

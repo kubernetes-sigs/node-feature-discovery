@@ -20,6 +20,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"sigs.k8s.io/yaml"
 
 	nfdv1alpha1 "sigs.k8s.io/node-feature-discovery/api/nfd/v1alpha1"
 )
@@ -586,4 +587,63 @@ func TestEvaluateFeatureMatcherNoFailFast(t *testing.T) {
 		},
 	}, status.MatchedFeaturesTerms, "matchName of the second term should be evaluated even though the first term did not match")
 	assert.Equal(t, []MatchedElement{{"Name": "flag-1"}}, status.MatchedFeatures["domain-1"]["kf-2"])
+}
+
+// TestRuleMatchNameAcrossInstances pins that matchName in a matchFeatures term
+// is evaluated across all instances, separately from the matchExpressions of
+// the same term, so the two may match different devices.
+func TestRuleMatchNameAcrossInstances(t *testing.T) {
+	const matchNameRule = `
+name: match-name-separate
+labels:
+  matched: "true"
+matchFeatures:
+  - feature: pci.device
+    matchExpressions:
+      vendor: { op: In, value: ["10de"] }
+    matchName: { op: In, value: ["physfn"] }
+`
+
+	tests := []struct {
+		name      string
+		instances []map[string]string
+		labels    map[string]string
+	}{
+		{
+			name: "matchName matches an attribute of another instance",
+			instances: []map[string]string{
+				{"vendor": "10de"},
+				{"vendor": "15b3", "physfn": "0000:02:00.0"},
+			},
+			labels: map[string]string{"matched": "true"},
+		},
+		{
+			name: "no instance has the attribute",
+			instances: []map[string]string{
+				{"vendor": "10de"},
+				{"vendor": "15b3"},
+			},
+			labels: map[string]string(nil),
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			rule := &nfdv1alpha1.Rule{}
+			if err := yaml.UnmarshalStrict([]byte(matchNameRule), rule); err != nil {
+				t.Fatalf("failed to parse rule: %v", err)
+			}
+
+			elems := make([]nfdv1alpha1.InstanceFeature, 0, len(tc.instances))
+			for _, attrs := range tc.instances {
+				elems = append(elems, *nfdv1alpha1.NewInstanceFeature(attrs))
+			}
+			features := nfdv1alpha1.NewFeatures()
+			features.Instances["pci.device"] = nfdv1alpha1.NewInstanceFeatures(elems...)
+
+			out, err := Execute(rule, features, true)
+			assert.Nilf(t, err, "unexpected error: %v", err)
+			assert.Equal(t, tc.labels, out.Labels)
+		})
+	}
 }
