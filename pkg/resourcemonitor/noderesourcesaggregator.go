@@ -255,8 +255,13 @@ func (noderesourceData *nodeResources) updateAvailable(numaData map[int]map[core
 			klog.InfoS("unknown NUMA node id", "numaID", nodeID)
 			continue
 		}
+		resData, ok := numaData[nodeID][ri.Name]
+		if !ok {
+			// Aggregate leaves excluded resources out, so there is nothing to update.
+			continue
+		}
 
-		numaData[nodeID][ri.Name].available--
+		resData.available--
 	}
 }
 

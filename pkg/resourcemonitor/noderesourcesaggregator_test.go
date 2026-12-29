@@ -517,6 +517,110 @@ func TestResourcesAggregator(t *testing.T) {
 
 }
 
+// Pods can use a resource that is on the exclude list. The zones must leave it
+// out and still have the right numbers for every other resource.
+func TestResourcesAggregatorExcludedResourceInUse(t *testing.T) {
+	fakeTopo := ghw.TopologyInfo{}
+	if err := json.Unmarshal([]byte(testTopology), &fakeTopo); err != nil {
+		t.Fatalf("failed to load test topology: %v", err)
+	}
+
+	onNode := func(id int64) *v1.TopologyInfo {
+		return &v1.TopologyInfo{Nodes: []*v1.NUMANode{{ID: id}}}
+	}
+	availRes := &v1.AllocatableResourcesResponse{
+		Devices: []*v1.ContainerDevices{
+			{ResourceName: "fake.io/net", DeviceIds: []string{"netAAA"}, Topology: onNode(0)},
+			{ResourceName: "fake.io/net", DeviceIds: []string{"netBBB"}, Topology: onNode(1)},
+			{ResourceName: "fake.io/gpu", DeviceIds: []string{"gpuAAA", "gpuBBB"}, Topology: onNode(1)},
+		},
+		// CPU 0 is reserved. Even CPU IDs are on NUMA node 0, odd ones on node 1.
+		CpuIds: []int64{
+			1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
+			12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
+		},
+		Memory: []*v1.ContainerMemory{
+			{MemoryType: "memory", Size: 1024, Topology: onNode(1)},
+		},
+	}
+	memoryResourcesCapacity := utils.NumaMemoryResources{
+		1: {corev1.ResourceMemory: 2048},
+	}
+	podRes := []PodResources{
+		{
+			Name:      "test-pod-0",
+			Namespace: "default",
+			Containers: []ContainerResources{
+				{
+					Name: "test-cnt-0",
+					Resources: []ResourceInfo{
+						{Name: "cpu", Data: []string{"5", "7"}},
+						{Name: "fake.io/gpu", Data: []string{"gpuAAA"}},
+						{Name: "fake.io/net", Data: []string{"netBBB"}},
+						{Name: "memory", Data: []string{"512"}, NumaNodeIds: []int{1}},
+					},
+				},
+			},
+		},
+	}
+
+	type quantities struct{ Available, Allocatable, Capacity int64 }
+
+	tests := []struct {
+		name     string
+		excluded string
+		want     map[string]map[string]quantities
+	}{
+		{
+			name:     "excluded cpu",
+			excluded: "cpu",
+			want: map[string]map[string]quantities{
+				"node-0": {
+					"fake.io/net": {1, 1, 1},
+				},
+				"node-1": {
+					"fake.io/gpu": {1, 2, 2},
+					"fake.io/net": {0, 1, 1},
+					"memory":      {512, 1024, 2048},
+				},
+			},
+		},
+		{
+			name:     "excluded device",
+			excluded: "fake.io/gpu",
+			want: map[string]map[string]quantities{
+				"node-0": {
+					"cpu":         {11, 11, 12},
+					"fake.io/net": {1, 1, 1},
+				},
+				"node-1": {
+					"cpu":         {10, 12, 12},
+					"fake.io/net": {0, 1, 1},
+					"memory":      {512, 1024, 2048},
+				},
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			excludeList := NewExcludeResourceList(map[string][]string{"*": {tt.excluded}}, "")
+			resAggr := NewResourcesAggregatorFromData(&fakeTopo, availRes, memoryResourcesCapacity, excludeList)
+
+			got := map[string]map[string]quantities{}
+			for _, zone := range resAggr.Aggregate(podRes) {
+				got[zone.Name] = map[string]quantities{}
+				for _, res := range zone.Resources {
+					got[zone.Name][res.Name] = quantities{res.Available.Value(), res.Allocatable.Value(), res.Capacity.Value()}
+				}
+			}
+			if diff := cmp.Diff(tt.want, got); diff != "" {
+				t.Errorf("unexpected zones (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
 // ghwc topology -f json
 var testTopology = `{
     "nodes": [
