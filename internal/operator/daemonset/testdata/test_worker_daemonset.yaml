@@ -38,8 +38,7 @@ spec:
                 values:
                 - "linux"
       containers:
-      - args: []
-        command:
+      - command:
         - nfd-worker
         env:
         - name: NODE_NAME

@@ -31,6 +31,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
 	nfdv1 "sigs.k8s.io/node-feature-discovery/api/operator/v1"
+	"sigs.k8s.io/node-feature-discovery/internal/operator/operandtls"
 )
 
 const (
@@ -87,14 +88,16 @@ func (d *deployment) SetMasterDeploymentAsDesired(nfdInstance *nfdv1.NodeFeature
 						Command: []string{
 							"nfd-master",
 						},
-						Args:            getArgs(nfdInstance),
+						Args:            append(getArgs(nfdInstance), operandtls.Args(nfdInstance)...),
 						Env:             getMasterEnvs(nfdInstance),
 						SecurityContext: getMasterSecurityContext(),
-						LivenessProbe:   getLivenessProbe(),
-						ReadinessProbe:  getReadinessProbe(),
+						LivenessProbe:   getLivenessProbe(nfdInstance),
+						ReadinessProbe:  getReadinessProbe(nfdInstance),
 						Ports:           getPorts(getMasterPort(nfdInstance)),
+						VolumeMounts:    operandtls.VolumeMounts(nfdInstance),
 					},
 				},
+				Volumes: operandtls.Volumes(nfdInstance),
 			},
 		},
 	}
@@ -125,13 +128,16 @@ func (d *deployment) SetGCDeploymentAsDesired(nfdInstance *nfdv1.NodeFeatureDisc
 						Command: []string{
 							"nfd-gc",
 						},
+						Args:            operandtls.Args(nfdInstance),
 						Env:             getEnvs(),
 						SecurityContext: getGCSecurityContext(),
-						LivenessProbe:   getLivenessProbe(),
-						ReadinessProbe:  getReadinessProbe(),
+						LivenessProbe:   getLivenessProbe(nfdInstance),
+						ReadinessProbe:  getReadinessProbe(nfdInstance),
 						Ports:           getPorts(defaultPort),
+						VolumeMounts:    operandtls.VolumeMounts(nfdInstance),
 					},
 				},
+				Volumes: operandtls.Volumes(nfdInstance),
 			},
 		},
 	}
@@ -287,33 +293,30 @@ func getGCSecurityContext() *corev1.SecurityContext {
 	}
 }
 
-func getLivenessProbe() *corev1.Probe {
+func getLivenessProbe(nfdInstance *nfdv1.NodeFeatureDiscovery) *corev1.Probe {
 	return &corev1.Probe{
 		InitialDelaySeconds: 10,
-		ProbeHandler: corev1.ProbeHandler{
-			HTTPGet: &corev1.HTTPGetAction{
-				Path: "/healthz",
-				Port: intstr.IntOrString{
-					Type:   intstr.String,
-					StrVal: "http",
-				},
-			},
-		},
+		ProbeHandler:        getHealthzProbeHandler(nfdInstance),
 	}
 }
 
-func getReadinessProbe() *corev1.Probe {
+func getReadinessProbe(nfdInstance *nfdv1.NodeFeatureDiscovery) *corev1.Probe {
 	return &corev1.Probe{
 		InitialDelaySeconds: 5,
 		FailureThreshold:    10,
-		ProbeHandler: corev1.ProbeHandler{
-			HTTPGet: &corev1.HTTPGetAction{
-				Path: "/healthz",
-				Port: intstr.IntOrString{
-					Type:   intstr.String,
-					StrVal: "http",
-				},
+		ProbeHandler:        getHealthzProbeHandler(nfdInstance),
+	}
+}
+
+func getHealthzProbeHandler(nfdInstance *nfdv1.NodeFeatureDiscovery) corev1.ProbeHandler {
+	return corev1.ProbeHandler{
+		HTTPGet: &corev1.HTTPGetAction{
+			Path: "/healthz",
+			Port: intstr.IntOrString{
+				Type:   intstr.String,
+				StrVal: "http",
 			},
+			Scheme: operandtls.ProbeScheme(nfdInstance),
 		},
 	}
 }

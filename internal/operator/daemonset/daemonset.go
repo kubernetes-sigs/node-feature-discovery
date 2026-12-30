@@ -29,6 +29,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
 	nfdv1 "sigs.k8s.io/node-feature-discovery/api/operator/v1"
+	"sigs.k8s.io/node-feature-discovery/internal/operator/operandtls"
 )
 
 //go:generate go tool mockgen -source=daemonset.go -package=daemonset -destination=mock_daemonset.go DaemonsetAPI
@@ -75,13 +76,13 @@ func (d *daemonset) SetTopologyDaemonsetAsDesired(ctx context.Context, nfdInstan
 						Command: []string{
 							"nfd-topology-updater",
 						},
-						Args:            getArgs(nfdInstance),
+						Args:            append(getArgs(nfdInstance), operandtls.Args(nfdInstance)...),
 						Env:             getTopologyEnvs(),
 						SecurityContext: getSecurityContext(),
-						VolumeMounts:    getVolumeMounts(),
+						VolumeMounts:    append(getVolumeMounts(), operandtls.VolumeMounts(nfdInstance)...),
 					},
 				},
-				Volumes: getVolumes(),
+				Volumes: append(getVolumes(), operandtls.Volumes(nfdInstance)...),
 			},
 		},
 	}
@@ -261,13 +262,13 @@ func (d *daemonset) SetWorkerDaemonsetAsDesired(ctx context.Context, nfdInstance
 						Image:           nfdInstance.Spec.Operand.ImagePath(),
 						Name:            "nfd-worker",
 						Command:         []string{"nfd-worker"},
-						Args:            []string{},
-						VolumeMounts:    *getWorkerVolumeMounts(),
+						Args:            operandtls.Args(nfdInstance),
+						VolumeMounts:    append(*getWorkerVolumeMounts(), operandtls.VolumeMounts(nfdInstance)...),
 						ImagePullPolicy: getImagePullPolicy(nfdInstance),
 						SecurityContext: securityContext,
 					},
 				},
-				Volumes:           getWorkerVolumes(),
+				Volumes:           append(getWorkerVolumes(), operandtls.Volumes(nfdInstance)...),
 				PriorityClassName: nfdInstance.Spec.Operand.WorkerPriorityClassName,
 			},
 		},

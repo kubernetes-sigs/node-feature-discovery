@@ -291,6 +291,26 @@ spec:
                       ServicePort specifies the TCP port that nfd-master
                       listens for incoming requests.
                     type: integer
+                  tls:
+                    description: |-
+                      TLS makes every operand serve its metrics and health endpoints over
+                      HTTPS. It needs an operand image from master or from a release after
+                      the v0.20 series. v0.20.x and older releases exit on the unknown TLS
+                      flags.
+                    properties:
+                      secretName:
+                        description: |-
+                          SecretName is the name of a Secret in the namespace of the
+                          NodeFeatureDiscovery. The Secret holds the certificate in the tls.crt
+                          key and the private key in the tls.key key, as a kubernetes.io/tls
+                          Secret from cert-manager does. The operands reload the files when the
+                          Secret changes, so a renewed certificate needs no restart.
+                        maxLength: 253
+                        minLength: 1
+                        type: string
+                    required:
+                    - secretName
+                    type: object
                   workerEnvs:
                     description: WorkerEnv defines environment variables to be added
                       to the worker Daemonset

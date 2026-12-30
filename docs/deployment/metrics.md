@@ -101,6 +101,11 @@ to scrape metrics from any PodMonitor.
 or setting labels on the PodMonitor via the helm parameter `prometheus.labels`
 to control which Prometheus instances will scrape this PodMonitor.
 
+## NFD Operator
+
+To serve the metrics over HTTPS when the NFD Operator deploys NFD, see
+[Metrics over HTTPS](operator.md#metrics-over-https).
+
 ## Serving metrics over HTTPS
 
 By default the metrics and health endpoints use plain HTTP. All four daemons
