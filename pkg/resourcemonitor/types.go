@@ -66,5 +66,7 @@ type ResourcesScanner interface {
 
 // ResourcesAggregator aggregates resource information based on the received data from underlying hardware and podresource API
 type ResourcesAggregator interface {
+	// RefreshAllocatable re-reads the allocatable resources Aggregate is based on.
+	RefreshAllocatable() error
 	Aggregate(podResData []PodResources) topologyv1alpha2.ZoneList
 }

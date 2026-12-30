@@ -47,9 +47,8 @@ type nodeResources struct {
 	reservedCPUIDPerNUMA           map[int][]string
 	memoryResourcesCapacityPerNUMA utils.NumaMemoryResources
 	excludeList                    ExcludeResourceList
-	// podResourceClient, when set, is used to re-read the allocatable
-	// resources on every Aggregate call, so device plugins that register
-	// (or change their resources) after startup are picked up.
+	// podResourceClient is used to read the allocatable resources. It is nil
+	// when the aggregator was created from already obtained data.
 	podResourceClient podresourcesapi.PodResourcesListerClient
 }
 
@@ -74,33 +73,11 @@ func NewResourcesAggregator(podResourceClient podresourcesapi.PodResourcesLister
 		return nil, err
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), defaultPodResourcesTimeout)
-	defer cancel()
-
-	// Pod Resource API client
-	resp, err := podResourceClient.GetAllocatableResources(ctx, &podresourcesapi.AllocatableResourcesRequest{})
-	if err != nil {
-		if strings.Contains(err.Error(), "API GetAllocatableResources disabled") {
-			klog.ErrorS(err, "Kubelet's pod resources 'GetAllocatableResources' functionality is disabled. "+
-				"Ensure feature flag 'KubeletPodResourcesGetAllocatable' is set to true. "+
-				"You can find more about the feature gates from the following URL - "+
-				"https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/")
-		}
-
-		return nil, fmt.Errorf("failed to get allocatable resources (ensure that KubeletPodResourcesGetAllocatable feature gate is enabled): %w", err)
-	}
-
-	resAggr := newNodeResources(topo, resp, memoryResourcesCapacityPerNUMA, excludeList)
-	resAggr.podResourceClient = podResourceClient
-	return resAggr, nil
+	return newNodeResources(topo, podResourceClient, memoryResourcesCapacityPerNUMA, excludeList)
 }
 
 // NewResourcesAggregatorFromData is used to aggregate resource information based on the received data from underlying hardware and podresource API
 func NewResourcesAggregatorFromData(topo *ghw.TopologyInfo, resp *podresourcesapi.AllocatableResourcesResponse, memoryResourceCapacity utils.NumaMemoryResources, excludeList ExcludeResourceList) ResourcesAggregator {
-	return newNodeResources(topo, resp, memoryResourceCapacity, excludeList)
-}
-
-func newNodeResources(topo *ghw.TopologyInfo, resp *podresourcesapi.AllocatableResourcesResponse, memoryResourceCapacity utils.NumaMemoryResources, excludeList ExcludeResourceList) *nodeResources {
 	noderesourceData := &nodeResources{
 		topo:                           topo,
 		memoryResourcesCapacityPerNUMA: memoryResourceCapacity,
@@ -108,6 +85,19 @@ func newNodeResources(topo *ghw.TopologyInfo, resp *podresourcesapi.AllocatableR
 	}
 	noderesourceData.setAllocatable(resp)
 	return noderesourceData
+}
+
+func newNodeResources(topo *ghw.TopologyInfo, podResourceClient podresourcesapi.PodResourcesListerClient, memoryResourceCapacity utils.NumaMemoryResources, excludeList ExcludeResourceList) (*nodeResources, error) {
+	noderesourceData := &nodeResources{
+		topo:                           topo,
+		memoryResourcesCapacityPerNUMA: memoryResourceCapacity,
+		excludeList:                    excludeList,
+		podResourceClient:              podResourceClient,
+	}
+	if err := noderesourceData.RefreshAllocatable(); err != nil {
+		return nil, err
+	}
+	return noderesourceData, nil
 }
 
 // setAllocatable (re)computes the per-NUMA allocatable data from the podresources API response.
@@ -118,30 +108,36 @@ func (noderesourceData *nodeResources) setAllocatable(resp *podresourcesapi.Allo
 	noderesourceData.reservedCPUIDPerNUMA = makeReservedCPUMap(noderesourceData.topo.Nodes, allDevs)
 }
 
-// refreshAllocatable re-reads the allocatable resources from the kubelet.
+// RefreshAllocatable re-reads the allocatable resources from the kubelet.
 // Device plugins can register after nfd-topology-updater started (e.g. after
 // a node reboot) or change the set of resources they advertise (e.g. MIG
 // re-partitioning). On error the previously obtained data is kept.
-func (noderesourceData *nodeResources) refreshAllocatable() {
+func (noderesourceData *nodeResources) RefreshAllocatable() error {
 	if noderesourceData.podResourceClient == nil {
-		return
+		return nil
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), defaultPodResourcesTimeout)
 	defer cancel()
 
+	// Pod Resource API client
 	resp, err := noderesourceData.podResourceClient.GetAllocatableResources(ctx, &podresourcesapi.AllocatableResourcesRequest{})
 	if err != nil {
-		klog.ErrorS(err, "failed to refresh allocatable resources, using previously obtained data")
-		return
+		if strings.Contains(err.Error(), "API GetAllocatableResources disabled") {
+			klog.ErrorS(err, "Kubelet's pod resources 'GetAllocatableResources' functionality is disabled. "+
+				"Ensure feature flag 'KubeletPodResourcesGetAllocatable' is set to true. "+
+				"You can find more about the feature gates from the following URL - "+
+				"https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/")
+		}
+
+		return fmt.Errorf("failed to get allocatable resources (ensure that KubeletPodResourcesGetAllocatable feature gate is enabled): %w", err)
 	}
 	noderesourceData.setAllocatable(resp)
+	return nil
 }
 
 // Aggregate provides the mapping (numa zone name) -> Zone from the given PodResources.
 func (noderesourceData *nodeResources) Aggregate(podResData []PodResources) topologyv1alpha2.ZoneList {
-	noderesourceData.refreshAllocatable()
-
 	perNuma := make(map[int]map[corev1.ResourceName]*resourceData)
 	for nodeID := range noderesourceData.topo.Nodes {
 		nodeRes, ok := noderesourceData.perNUMAAllocatable[nodeID]

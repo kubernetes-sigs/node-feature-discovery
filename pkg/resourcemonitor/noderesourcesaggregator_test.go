@@ -674,10 +674,16 @@ func TestResourcesAggregatorRefreshesAllocatable(t *testing.T) {
 	refreshedRes := &v1.AllocatableResourcesResponse{Devices: []*v1.ContainerDevices{netDevice, gpuDevice}}
 
 	podResClient := mockpodres.NewPodResourcesListerClient(t)
-	podResClient.On("GetAllocatableResources", mock.Anything, mock.Anything).Return(refreshedRes, nil)
+	podResClient.On("GetAllocatableResources", mock.Anything, mock.Anything).Return(initialRes, nil).Once()
+	podResClient.On("GetAllocatableResources", mock.Anything, mock.Anything).Return(refreshedRes, nil).Once()
 
-	resAggr := newNodeResources(&fakeTopo, initialRes, utils.NumaMemoryResources{}, NewExcludeResourceList(map[string][]string{}, ""))
-	resAggr.podResourceClient = podResClient
+	resAggr, err := newNodeResources(&fakeTopo, podResClient, utils.NumaMemoryResources{}, NewExcludeResourceList(map[string][]string{}, ""))
+	if err != nil {
+		t.Fatalf("failed to create the aggregator: %v", err)
+	}
+	if err := resAggr.RefreshAllocatable(); err != nil {
+		t.Fatalf("failed to refresh allocatable resources: %v", err)
+	}
 
 	podRes := []PodResources{
 		{
@@ -732,10 +738,16 @@ func TestResourcesAggregatorKeepsAllocatableOnRefreshError(t *testing.T) {
 	}
 
 	podResClient := mockpodres.NewPodResourcesListerClient(t)
-	podResClient.On("GetAllocatableResources", mock.Anything, mock.Anything).Return(nil, fmt.Errorf("fake error"))
+	podResClient.On("GetAllocatableResources", mock.Anything, mock.Anything).Return(initialRes, nil).Once()
+	podResClient.On("GetAllocatableResources", mock.Anything, mock.Anything).Return(nil, fmt.Errorf("fake error")).Once()
 
-	resAggr := newNodeResources(&fakeTopo, initialRes, utils.NumaMemoryResources{}, NewExcludeResourceList(map[string][]string{}, ""))
-	resAggr.podResourceClient = podResClient
+	resAggr, err := newNodeResources(&fakeTopo, podResClient, utils.NumaMemoryResources{}, NewExcludeResourceList(map[string][]string{}, ""))
+	if err != nil {
+		t.Fatalf("failed to create the aggregator: %v", err)
+	}
+	if err := resAggr.RefreshAllocatable(); err == nil {
+		t.Errorf("expected the refresh to return an error")
+	}
 
 	zones := resAggr.Aggregate(nil)
 
@@ -749,5 +761,14 @@ func TestResourcesAggregatorKeepsAllocatableOnRefreshError(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("expected fake.io/net to be kept in zone node-0 when the refresh fails, got zones: %+v", zones)
+	}
+}
+
+func TestNewNodeResourcesFailsWithoutAllocatable(t *testing.T) {
+	podResClient := mockpodres.NewPodResourcesListerClient(t)
+	podResClient.On("GetAllocatableResources", mock.Anything, mock.Anything).Return(nil, fmt.Errorf("fake error"))
+
+	if _, err := newNodeResources(&ghw.TopologyInfo{}, podResClient, utils.NumaMemoryResources{}, NewExcludeResourceList(map[string][]string{}, "")); err == nil {
+		t.Errorf("expected an error when the allocatable resources cannot be read at startup")
 	}
 }
