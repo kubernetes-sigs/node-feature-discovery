@@ -328,9 +328,6 @@ func (w *nfdTopologyUpdater) Run() error {
 		return fmt.Errorf("failed to initialize ResourceMonitor instance: %w", err)
 	}
 
-	// CAUTION: these resources are expected to change rarely - if ever.
-	// So we are intentionally do this once during the process lifecycle.
-	// TODO: Obtain node resources dynamically from the podresource API
 	var zones v1alpha2.ZoneList
 
 	excludeList := resourcemonitor.NewExcludeResourceList(w.config.ExcludeList, w.nodeName)
@@ -343,6 +340,12 @@ func (w *nfdTopologyUpdater) Run() error {
 		select {
 		case info := <-w.eventSource:
 			klog.V(4).InfoS("event received, scanning...", "event", info.Event)
+			// Pick up device plugins that registered (or changed their devices) after startup.
+			if info.AllocatableMayHaveChanged() {
+				if err := resAggr.RefreshAllocatable(); err != nil {
+					klog.ErrorS(err, "failed to refresh allocatable resources, using previously obtained data")
+				}
+			}
 			scanResponse, err := resScan.Scan()
 			klog.V(1).InfoS("received updated pod resources", "podResources", utils.DelayedDumper(scanResponse.PodResources))
 			if err != nil {

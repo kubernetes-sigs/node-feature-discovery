@@ -18,6 +18,7 @@ package resourcemonitor
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"sort"
 	"testing"
@@ -25,6 +26,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/jaypipes/ghw"
 	. "github.com/smartystreets/goconvey/convey"
+	"github.com/stretchr/testify/mock"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -32,6 +34,7 @@ import (
 
 	topologyv1alpha2 "github.com/k8stopologyawareschedwg/noderesourcetopology-api/pkg/apis/topology/v1alpha2"
 
+	mockpodres "sigs.k8s.io/node-feature-discovery/pkg/podres/mocks"
 	"sigs.k8s.io/node-feature-discovery/pkg/utils"
 )
 
@@ -648,3 +651,124 @@ var testTopology = `{
       }
     ]
 }`
+
+func TestResourcesAggregatorRefreshesAllocatable(t *testing.T) {
+	fakeTopo := ghw.TopologyInfo{}
+	if err := json.Unmarshal([]byte(testTopology), &fakeTopo); err != nil {
+		t.Fatalf("failed to load test topology: %v", err)
+	}
+
+	netDevice := &v1.ContainerDevices{
+		ResourceName: "fake.io/net",
+		DeviceIds:    []string{"netAAA"},
+		Topology:     &v1.TopologyInfo{Nodes: []*v1.NUMANode{{ID: 0}}},
+	}
+	gpuDevice := &v1.ContainerDevices{
+		ResourceName: "fake.io/gpu",
+		DeviceIds:    []string{"gpuAAA", "gpuBBB"},
+		Topology:     &v1.TopologyInfo{Nodes: []*v1.NUMANode{{ID: 1}}},
+	}
+	// At startup only the net device plugin has registered.
+	initialRes := &v1.AllocatableResourcesResponse{Devices: []*v1.ContainerDevices{netDevice}}
+	// Later the gpu device plugin registers with the kubelet.
+	refreshedRes := &v1.AllocatableResourcesResponse{Devices: []*v1.ContainerDevices{netDevice, gpuDevice}}
+
+	podResClient := mockpodres.NewPodResourcesListerClient(t)
+	podResClient.On("GetAllocatableResources", mock.Anything, mock.Anything).Return(initialRes, nil).Once()
+	podResClient.On("GetAllocatableResources", mock.Anything, mock.Anything).Return(refreshedRes, nil).Once()
+
+	resAggr, err := newNodeResources(&fakeTopo, podResClient, utils.NumaMemoryResources{}, NewExcludeResourceList(map[string][]string{}, ""))
+	if err != nil {
+		t.Fatalf("failed to create the aggregator: %v", err)
+	}
+	if err := resAggr.RefreshAllocatable(); err != nil {
+		t.Fatalf("failed to refresh allocatable resources: %v", err)
+	}
+
+	podRes := []PodResources{
+		{
+			Name:      "test-pod-0",
+			Namespace: "default",
+			Containers: []ContainerResources{
+				{
+					Name: "test-cnt-0",
+					Resources: []ResourceInfo{
+						{Name: "fake.io/gpu", Data: []string{"gpuAAA"}},
+					},
+				},
+			},
+		},
+	}
+
+	zones := resAggr.Aggregate(podRes)
+
+	var gpu *topologyv1alpha2.ResourceInfo
+	for _, zone := range zones {
+		if zone.Name != "node-1" {
+			continue
+		}
+		for i := range zone.Resources {
+			if zone.Resources[i].Name == "fake.io/gpu" {
+				gpu = &zone.Resources[i]
+			}
+		}
+	}
+	if gpu == nil {
+		t.Fatalf("expected fake.io/gpu in zone node-1 after the device plugin registered, got zones: %+v", zones)
+	}
+	if !gpu.Allocatable.Equal(resource.MustParse("2")) || !gpu.Available.Equal(resource.MustParse("1")) {
+		t.Errorf("unexpected fake.io/gpu resource info: allocatable=%s available=%s", gpu.Allocatable.String(), gpu.Available.String())
+	}
+}
+
+func TestResourcesAggregatorKeepsAllocatableOnRefreshError(t *testing.T) {
+	fakeTopo := ghw.TopologyInfo{}
+	if err := json.Unmarshal([]byte(testTopology), &fakeTopo); err != nil {
+		t.Fatalf("failed to load test topology: %v", err)
+	}
+
+	initialRes := &v1.AllocatableResourcesResponse{
+		Devices: []*v1.ContainerDevices{
+			{
+				ResourceName: "fake.io/net",
+				DeviceIds:    []string{"netAAA"},
+				Topology:     &v1.TopologyInfo{Nodes: []*v1.NUMANode{{ID: 0}}},
+			},
+		},
+	}
+
+	podResClient := mockpodres.NewPodResourcesListerClient(t)
+	podResClient.On("GetAllocatableResources", mock.Anything, mock.Anything).Return(initialRes, nil).Once()
+	podResClient.On("GetAllocatableResources", mock.Anything, mock.Anything).Return(nil, fmt.Errorf("fake error")).Once()
+
+	resAggr, err := newNodeResources(&fakeTopo, podResClient, utils.NumaMemoryResources{}, NewExcludeResourceList(map[string][]string{}, ""))
+	if err != nil {
+		t.Fatalf("failed to create the aggregator: %v", err)
+	}
+	if err := resAggr.RefreshAllocatable(); err == nil {
+		t.Errorf("expected the refresh to return an error")
+	}
+
+	zones := resAggr.Aggregate(nil)
+
+	found := false
+	for _, zone := range zones {
+		for _, res := range zone.Resources {
+			if zone.Name == "node-0" && res.Name == "fake.io/net" {
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Errorf("expected fake.io/net to be kept in zone node-0 when the refresh fails, got zones: %+v", zones)
+	}
+}
+
+func TestNewNodeResourcesFailsWithoutAllocatable(t *testing.T) {
+	podResClient := mockpodres.NewPodResourcesListerClient(t)
+	podResClient.On("GetAllocatableResources", mock.Anything, mock.Anything).Return(nil, fmt.Errorf("fake error"))
+
+	if _, err := newNodeResources(&ghw.TopologyInfo{}, podResClient, utils.NumaMemoryResources{}, NewExcludeResourceList(map[string][]string{}, "")); err == nil {
+		t.Errorf("expected an error when the allocatable resources cannot be read at startup")
+	}
+}

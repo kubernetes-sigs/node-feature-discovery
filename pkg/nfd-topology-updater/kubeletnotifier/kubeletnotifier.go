@@ -34,12 +34,15 @@ const (
 	FSUpdate      EventType = "fsUpdate"
 
 	devicePluginsDirName = "device-plugins"
+	// deviceCheckpointFile is written by the kubelet whenever the set of
+	// devices known to it changes.
+	deviceCheckpointFile = "kubelet_internal_checkpoint"
 )
 
 var stateFiles = sets.NewString(
 	"cpu_manager_state",
 	"memory_manager_state",
-	"kubelet_internal_checkpoint",
+	deviceCheckpointFile,
 )
 
 type Notifier struct {
@@ -51,6 +54,15 @@ type Notifier struct {
 
 type Info struct {
 	Event EventType
+	// File is the name of the kubelet state file that changed, for FSUpdate events.
+	File string
+}
+
+// AllocatableMayHaveChanged tells if the allocatable resources of the node
+// need to be read again. The CPU and memory manager state files change on
+// container admission, which does not affect them.
+func (i Info) AllocatableMayHaveChanged() bool {
+	return i.Event == IntervalBased || i.File == deviceCheckpointFile
 }
 
 func New(sleepInterval time.Duration, dest chan<- Info, kubeletStateDir string) (*Notifier, error) {
@@ -94,7 +106,7 @@ func (n *Notifier) Run() {
 			basename := path.Base(e.Name)
 			klog.V(5).InfoS("fsnotify event received", "filename", basename, "op", e.Op)
 			if stateFiles.Has(basename) {
-				i := Info{Event: FSUpdate}
+				i := Info{Event: FSUpdate, File: basename}
 				n.dest <- i
 			}
 		}

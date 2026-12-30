@@ -47,6 +47,9 @@ type nodeResources struct {
 	reservedCPUIDPerNUMA           map[int][]string
 	memoryResourcesCapacityPerNUMA utils.NumaMemoryResources
 	excludeList                    ExcludeResourceList
+	// podResourceClient is used to read the allocatable resources. It is nil
+	// when the aggregator was created from already obtained data.
+	podResourceClient podresourcesapi.PodResourcesListerClient
 }
 
 type resourceData struct {
@@ -70,11 +73,55 @@ func NewResourcesAggregator(podResourceClient podresourcesapi.PodResourcesLister
 		return nil, err
 	}
 
+	return newNodeResources(topo, podResourceClient, memoryResourcesCapacityPerNUMA, excludeList)
+}
+
+// NewResourcesAggregatorFromData is used to aggregate resource information based on the received data from underlying hardware and podresource API
+func NewResourcesAggregatorFromData(topo *ghw.TopologyInfo, resp *podresourcesapi.AllocatableResourcesResponse, memoryResourceCapacity utils.NumaMemoryResources, excludeList ExcludeResourceList) ResourcesAggregator {
+	noderesourceData := &nodeResources{
+		topo:                           topo,
+		memoryResourcesCapacityPerNUMA: memoryResourceCapacity,
+		excludeList:                    excludeList,
+	}
+	noderesourceData.setAllocatable(resp)
+	return noderesourceData
+}
+
+func newNodeResources(topo *ghw.TopologyInfo, podResourceClient podresourcesapi.PodResourcesListerClient, memoryResourceCapacity utils.NumaMemoryResources, excludeList ExcludeResourceList) (*nodeResources, error) {
+	noderesourceData := &nodeResources{
+		topo:                           topo,
+		memoryResourcesCapacityPerNUMA: memoryResourceCapacity,
+		excludeList:                    excludeList,
+		podResourceClient:              podResourceClient,
+	}
+	if err := noderesourceData.RefreshAllocatable(); err != nil {
+		return nil, err
+	}
+	return noderesourceData, nil
+}
+
+// setAllocatable (re)computes the per-NUMA allocatable data from the podresources API response.
+func (noderesourceData *nodeResources) setAllocatable(resp *podresourcesapi.AllocatableResourcesResponse) {
+	allDevs := getContainerDevicesFromAllocatableResources(resp, noderesourceData.topo)
+	noderesourceData.resourceID2NUMAID = makeResourceMap(len(noderesourceData.topo.Nodes), allDevs)
+	noderesourceData.perNUMAAllocatable = makeNodeAllocatable(allDevs, resp.GetMemory())
+	noderesourceData.reservedCPUIDPerNUMA = makeReservedCPUMap(noderesourceData.topo.Nodes, allDevs)
+}
+
+// RefreshAllocatable re-reads the allocatable resources from the kubelet.
+// Device plugins can register after nfd-topology-updater started (e.g. after
+// a node reboot) or change the set of resources they advertise (e.g. MIG
+// re-partitioning). On error the previously obtained data is kept.
+func (noderesourceData *nodeResources) RefreshAllocatable() error {
+	if noderesourceData.podResourceClient == nil {
+		return nil
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), defaultPodResourcesTimeout)
 	defer cancel()
 
 	// Pod Resource API client
-	resp, err := podResourceClient.GetAllocatableResources(ctx, &podresourcesapi.AllocatableResourcesRequest{})
+	resp, err := noderesourceData.podResourceClient.GetAllocatableResources(ctx, &podresourcesapi.AllocatableResourcesRequest{})
 	if err != nil {
 		if strings.Contains(err.Error(), "API GetAllocatableResources disabled") {
 			klog.ErrorS(err, "Kubelet's pod resources 'GetAllocatableResources' functionality is disabled. "+
@@ -83,23 +130,10 @@ func NewResourcesAggregator(podResourceClient podresourcesapi.PodResourcesLister
 				"https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/")
 		}
 
-		return nil, fmt.Errorf("failed to get allocatable resources (ensure that KubeletPodResourcesGetAllocatable feature gate is enabled): %w", err)
+		return fmt.Errorf("failed to get allocatable resources (ensure that KubeletPodResourcesGetAllocatable feature gate is enabled): %w", err)
 	}
-
-	return NewResourcesAggregatorFromData(topo, resp, memoryResourcesCapacityPerNUMA, excludeList), nil
-}
-
-// NewResourcesAggregatorFromData is used to aggregate resource information based on the received data from underlying hardware and podresource API
-func NewResourcesAggregatorFromData(topo *ghw.TopologyInfo, resp *podresourcesapi.AllocatableResourcesResponse, memoryResourceCapacity utils.NumaMemoryResources, excludeList ExcludeResourceList) ResourcesAggregator {
-	allDevs := getContainerDevicesFromAllocatableResources(resp, topo)
-	return &nodeResources{
-		topo:                           topo,
-		resourceID2NUMAID:              makeResourceMap(len(topo.Nodes), allDevs),
-		perNUMAAllocatable:             makeNodeAllocatable(allDevs, resp.GetMemory()),
-		reservedCPUIDPerNUMA:           makeReservedCPUMap(topo.Nodes, allDevs),
-		memoryResourcesCapacityPerNUMA: memoryResourceCapacity,
-		excludeList:                    excludeList,
-	}
+	noderesourceData.setAllocatable(resp)
+	return nil
 }
 
 // Aggregate provides the mapping (numa zone name) -> Zone from the given PodResources.
