@@ -32,6 +32,7 @@ import (
 	ctrlclient "sigs.k8s.io/controller-runtime/pkg/client"
 	nfdv1 "sigs.k8s.io/node-feature-discovery/api/operator/v1"
 	"sigs.k8s.io/node-feature-discovery/internal/operator/client"
+	"sigs.k8s.io/node-feature-discovery/internal/operator/test"
 	"sigs.k8s.io/yaml"
 )
 
@@ -121,6 +122,15 @@ var _ = Describe("SetMasterDeploymentAsDesired", func() {
 			"--enable-taints",
 		}))
 	})
+	It("spec.operand.tls serves nfd-master over HTTPS and keeps its other flags", func() {
+		masterDep := appsv1.Deployment{}
+
+		err := deploymentAPI.SetMasterDeploymentAsDesired(test.TLSNodeFeatureDiscovery(), &masterDep)
+
+		Expect(err).To(BeNil())
+		expectHTTPS(masterDep.Spec.Template.Spec)
+		Expect(masterDep.Spec.Template.Spec.Containers[0].Args).To(ContainElement("--port=8080"))
+	})
 })
 
 var _ = Describe("SetGCDeploymentAsDesired", func() {
@@ -179,6 +189,14 @@ var _ = Describe("SetGCDeploymentAsDesired", func() {
 
 		Expect(err).To(BeNil())
 		Expect(gcDep.Spec.Template.Spec.Containers[0].ImagePullPolicy).To(Equal(corev1.PullIfNotPresent))
+	})
+	It("spec.operand.tls serves nfd-gc over HTTPS", func() {
+		gcDep := appsv1.Deployment{}
+
+		err := deploymentAPI.SetGCDeploymentAsDesired(test.TLSNodeFeatureDiscovery(), &gcDep)
+
+		Expect(err).To(BeNil())
+		expectHTTPS(gcDep.Spec.Template.Spec)
 	})
 })
 
@@ -391,3 +409,14 @@ var _ = Describe("getMasterEnvs", func() {
 		Expect(res).To(Equal(expectedRes))
 	})
 })
+
+// expectHTTPS checks the flags, mount, volume and probes that
+// spec.operand.tls gives nfd-master and nfd-gc.
+func expectHTTPS(spec corev1.PodSpec) {
+	c := spec.Containers[0]
+	Expect(c.Args).To(ContainElements(test.TLSArgs))
+	Expect(c.VolumeMounts).To(ConsistOf(test.TLSVolumeMount))
+	Expect(spec.Volumes).To(ConsistOf(test.TLSVolume))
+	Expect(c.LivenessProbe.HTTPGet.Scheme).To(Equal(corev1.URISchemeHTTPS))
+	Expect(c.ReadinessProbe.HTTPGet.Scheme).To(Equal(corev1.URISchemeHTTPS))
+}

@@ -32,6 +32,7 @@ import (
 	ctrlclient "sigs.k8s.io/controller-runtime/pkg/client"
 	nfdv1 "sigs.k8s.io/node-feature-discovery/api/operator/v1"
 	"sigs.k8s.io/node-feature-discovery/internal/operator/client"
+	"sigs.k8s.io/node-feature-discovery/internal/operator/test"
 	"sigs.k8s.io/yaml"
 )
 
@@ -77,6 +78,15 @@ var _ = Describe("SetTopologyDaemonsetAsDesired", func() {
 		Expect(err).To(BeNil())
 		Expect(topologyDS).To(BeComparableTo(testTopologyDS))
 	})
+	It("spec.operand.tls serves nfd-topology-updater over HTTPS and keeps its other flags", func() {
+		topologyDS := appsv1.DaemonSet{}
+
+		err := daemonsetAPI.SetTopologyDaemonsetAsDesired(ctx, test.TLSNodeFeatureDiscovery(), &topologyDS)
+
+		Expect(err).To(BeNil())
+		expectHTTPS(topologyDS.Spec.Template.Spec)
+		Expect(topologyDS.Spec.Template.Spec.Containers[0].Args).To(ContainElement("-sleep-interval=3s"))
+	})
 })
 
 var _ = Describe("SetWorkerDaemonsetAsDesired", func() {
@@ -121,6 +131,16 @@ var _ = Describe("SetWorkerDaemonsetAsDesired", func() {
 		err = yaml.Unmarshal(expectedJSON, &expectedWorkerDS)
 		Expect(err).To(BeNil())
 		Expect(&expectedWorkerDS).To(BeComparableTo(&actualWorkerDS))
+	})
+	It("spec.operand.tls serves nfd-worker over HTTPS and keeps its other mounts", func() {
+		workerDS := appsv1.DaemonSet{}
+
+		err := daemonsetAPI.SetWorkerDaemonsetAsDesired(ctx, test.TLSNodeFeatureDiscovery(), &workerDS)
+
+		Expect(err).To(BeNil())
+		expectHTTPS(workerDS.Spec.Template.Spec)
+		Expect(workerDS.Spec.Template.Spec.Containers[0].VolumeMounts).To(ContainElement(
+			HaveField("MountPath", "/etc/kubernetes/node-feature-discovery")))
 	})
 })
 
@@ -261,3 +281,13 @@ var _ = Describe("getWorkerEnvs", func() {
 		Expect(res).To(Equal(expectedRes))
 	})
 })
+
+// expectHTTPS checks the flags, mount and volume that spec.operand.tls gives
+// nfd-worker and nfd-topology-updater. The operator gives these daemons no
+// probes, so only the metrics endpoint changes.
+func expectHTTPS(spec corev1.PodSpec) {
+	c := spec.Containers[0]
+	Expect(c.Args).To(ContainElements(test.TLSArgs))
+	Expect(c.VolumeMounts).To(ContainElement(test.TLSVolumeMount))
+	Expect(spec.Volumes).To(ContainElement(test.TLSVolume))
+}

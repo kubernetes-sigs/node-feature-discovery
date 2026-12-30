@@ -127,6 +127,27 @@ type OperandSpec struct {
 	// value changes.
 	// +optional
 	WorkerSecurityContext *WorkerSecurityContext `json:"workerSecurityContext,omitempty"`
+
+	// TLS makes every operand serve its metrics and health endpoints over
+	// HTTPS. It needs an operand image from master or from a release after
+	// the v0.20 series. v0.20.x and older releases exit on the unknown TLS
+	// flags.
+	// +optional
+	TLS *OperandTLS `json:"tls,omitempty"`
+}
+
+// OperandTLS names the Secret with the certificate that the operands use
+// for their metrics and health endpoints.
+type OperandTLS struct {
+	// SecretName is the name of a Secret in the namespace of the
+	// NodeFeatureDiscovery. The Secret holds the certificate in the tls.crt
+	// key and the private key in the tls.key key, as a kubernetes.io/tls
+	// Secret from cert-manager does. The operands reload the files when the
+	// Secret changes, so a renewed certificate needs no restart.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	SecretName string `json:"secretName"`
 }
 
 // WorkerSecurityContext holds the nfd-worker container securityContext

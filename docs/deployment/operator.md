@@ -119,6 +119,33 @@ node has loaded: a loaded profile in unconfined or complain mode, such as
 `runc` or `crun` on Ubuntu 26.04, passes the check and enforces nothing. RBAC
 on NodeFeatureDiscovery objects remains the security boundary.
 
+## Metrics over HTTPS
+
+To serve the metrics and health endpoints of every NFD daemon over HTTPS,
+set `spec.operand.tls.secretName` to a Secret in the namespace of the
+NodeFeatureDiscovery, for example:
+
+```yaml
+spec:
+  operand:
+    tls:
+      secretName: nfd-metrics-tls
+```
+
+The Secret must hold the certificate in the `tls.crt` key and the private key
+in the `tls.key` key, as a `kubernetes.io/tls` Secret does. The
+[cert-manager example](metrics.md#enabling-https-with-helm) creates one. In
+that `Certificate`, set `metadata.namespace` to the namespace of the
+NodeFeatureDiscovery.
+
+The daemons reload the files when the Secret changes, so a renewed certificate
+needs no restart. Until the Secret exists, the pods wait in `ContainerCreating`
+and the NodeFeatureDiscovery reports `Progressing`.
+
+The operand image must come from master or from a release after the v0.20
+series. v0.20.x and older releases exit on the unknown TLS flags, so the pods
+restart in a loop.
+
 ## Uninstallation
 
 If you followed the deployment instructions above you can uninstall NFD with:

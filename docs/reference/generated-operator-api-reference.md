@@ -136,6 +136,24 @@ _Appears in:_
 | `masterEnvs` _[EnvVar](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.35/#envvar-v1-core) array_ | MasterEnv defines environment variables to be added to the master deployment |  |  |
 | `workerPriorityClassName` _string_ | WorkerPriorityClassName allows setting a specific priority class for the worker pods |  |  |
 | `workerSecurityContext` _[WorkerSecurityContext](#workersecuritycontext)_ | WorkerSecurityContext sets the AppArmor profile and SELinux options of<br />the nfd-worker container, for nodes that confine it with a custom<br />AppArmor profile or SELinux policy. The operator always applies its own<br />worker security context (non-root, read-only root filesystem, no<br />privilege escalation, all capabilities dropped, RuntimeDefault seccomp)<br />and adds only the fields set here; no other securityContext field can<br />be set. Values that can turn confinement off, listed on each<br />field, are rejected by API admission validation. The operator<br />also checks these values during reconciliation: it logs an error<br />and does not create or update the worker DaemonSet until the<br />value changes. |  | Optional: \{\} <br /> |
+| `tls` _[OperandTLS](#operandtls)_ | TLS makes every operand serve its metrics and health endpoints over<br />HTTPS. It needs an operand image from master or from a release after<br />the v0.20 series. v0.20.x and older releases exit on the unknown TLS<br />flags. |  | Optional: \{\} <br /> |
+
+
+#### OperandTLS
+
+
+
+OperandTLS names the Secret with the certificate that the operands use
+for their metrics and health endpoints.
+
+
+
+_Appears in:_
+- [OperandSpec](#operandspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `secretName` _string_ | SecretName is the name of a Secret in the namespace of the<br />NodeFeatureDiscovery. The Secret holds the certificate in the tls.crt<br />key and the private key in the tls.key key, as a kubernetes.io/tls<br />Secret from cert-manager does. The operands reload the files when the<br />Secret changes, so a renewed certificate needs no restart. |  | MaxLength: 253 <br />MinLength: 1 <br />Required: \{\} <br /> |
 
 
 #### WorkerSecurityContext
